@@ -58,3 +58,25 @@ def test_search_agent_plays_full_game(tmp_path):
     assert isinstance(agent, SearchAgent) and agent.samples == 4 and agent.episode == "game"
     game = play_game(GameConfig(n_players=3, target_score=20), [agent, CountingAgent(), CountingAgent()], seed=0)
     assert game.phase == Phase.GAME_OVER
+
+
+def test_margin_keeps_network_choice_unless_gain_is_clear():
+    from rl.search import CardAnalysis
+
+    network = CardAnalysis(card=10, prior=0.6, value=-1.0, heads=-10.0, std_err=0.2)
+    noisy = CardAnalysis(card=20, prior=0.3, value=-0.9, heads=-9.0, std_err=0.2, gain=0.1, gain_err=0.2)
+    clear = CardAnalysis(card=30, prior=0.1, value=-0.5, heads=-5.0, std_err=0.2, gain=0.5, gain_err=0.1)
+    assert small_agent(margin=0).pick([noisy, network]) == 20
+    assert small_agent(margin=1).pick([noisy, network]) == 10
+    assert small_agent(margin=1).pick([clear, noisy, network]) == 30
+    assert small_agent(margin=1).pick([network, noisy]) == 10
+
+
+def test_analysis_reports_paired_gain():
+    agent = small_agent(samples=8, top_k=3, horizon=2)
+    view = Game(GameConfig(n_players=4), seed=5).view(0)
+    analysis = agent.analyze(view)
+    top = max(analysis, key=lambda a: a.prior)
+    assert top.gain == 0.0 and top.gain_err == 0.0
+    for a in analysis:
+        assert abs(a.gain - (a.value - top.value)) < 1e-9

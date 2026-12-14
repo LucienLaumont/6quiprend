@@ -122,6 +122,11 @@ function renderHints() {
     else if (kl < 0.002) hints.push(["warn", "!", `KL très faible (${kl.toFixed(4)}) : la politique ne bouge presque plus. Si l'écart stagne, augmenter --lr ou relancer avec plus d'itérations.`]);
     else hints.push(["ok", "✓", `Ampleur des mises à jour saine (KL ${kl.toFixed(3)}).`]);
 
+    const ev = mean("explained_variance");
+    if (Number.isFinite(ev)) {
+      if (ev < 0.2) hints.push(["warn", "!", `La tête valeur n'explique que ${Math.round(ev * 100)} % du résultat : les avantages sont bruités. Baisser --lam ou augmenter --games.`]);
+      else hints.push(["ok", "✓", `La tête valeur explique ${Math.round(ev * 100)} % du résultat réel.`]);
+    }
     if (entropy < 0.15) hints.push(["warn", "!", `Entropie très basse (${entropy.toFixed(2)}) : l'IA joue de façon quasi déterministe et explore peu. Augmenter --ent-coef pourrait aider.`]);
 
     const { evals, best } = evaluations();
@@ -239,6 +244,12 @@ function renderCharts() {
     refLines: [{ y: 0.045, label: "arrêt anticipé" }],
   });
   lineChart($("chart-value"), [{ name: "Erreur", color: S1, points: series("value_loss") }], { yFormat: fmt(3), includeZero: true });
+  const evPoints = series("explained_variance");
+  if (evPoints.length) {
+    lineChart($("chart-ev"), [{ name: "Variance expliquée", color: S1, points: evPoints }], { yFormat: fmt(2), includeZero: true });
+  } else {
+    $("chart-ev").innerHTML = `<p class="sub">Pas mesurée pour cet entraînement (ajoutée après).</p>`;
+  }
   lineChart($("chart-speed"), [{ name: "Décisions/s", color: S1, points: series("decisions_per_second") }], {
     yFormat: (v) => Math.round(v).toLocaleString("fr"),
     includeZero: true,
@@ -258,6 +269,7 @@ function renderTable() {
     ["entropy", "Entropie", 3],
     ["kl", "KL", 4],
     ["value_loss", "Erreur valeur", 3],
+    ["explained_variance", "Var. expliquée", 2],
     ["decisions_per_second", "Décisions/s", 0],
   ];
   const rows = state.rows.slice(-30).reverse();

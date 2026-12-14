@@ -53,6 +53,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--ent-coef", type=float, default=0.01)
     p.add_argument("--epochs", type=int, default=4)
+    p.add_argument("--lam", type=float, default=0.95, help="GAE : plus bas = crédit plus local, moins de bruit")
+    p.add_argument("--gamma", type=float, default=1.0)
     p.add_argument("--minibatch", type=int, default=512)
     p.add_argument("--snapshot-every", type=int, default=20)
     p.add_argument("--max-snapshots", type=int, default=5)
@@ -111,7 +113,9 @@ def main() -> None:
 
     model = load_model(args.init, device) if args.init else PolicyValueNet(args.hidden).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
-    ppo_cfg = PPOConfig(lr=args.lr, ent_coef=args.ent_coef, epochs=args.epochs, minibatch=args.minibatch)
+    ppo_cfg = PPOConfig(
+        lr=args.lr, gamma=args.gamma, lam=args.lam, ent_coef=args.ent_coef, epochs=args.epochs, minibatch=args.minibatch
+    )
     roll_cfg = RolloutConfig(
         games=args.games,
         players=args.players,

@@ -52,6 +52,9 @@ def build_batch(trajs: list[Trajectory], cfg: PPOConfig, device) -> dict[str, to
     mask = np.concatenate([np.stack(t.mask) for t in trajs])
     action = np.concatenate([t.action for t in trajs])
     logp = np.concatenate([t.logp for t in trajs])
+    value = np.concatenate([t.value for t in trajs])
+    # Retour réellement obtenu (sans estimation) : sert à juger la tête valeur.
+    outcome = np.concatenate([np.cumsum(np.asarray(t.reward, np.float64)[::-1])[::-1] for t in trajs])
     return {
         "obs": torch.from_numpy(obs).to(device),
         "mask": torch.from_numpy(mask).to(device),
@@ -59,7 +62,17 @@ def build_batch(trajs: list[Trajectory], cfg: PPOConfig, device) -> dict[str, to
         "logp": torch.from_numpy(logp).float().to(device),
         "adv": torch.from_numpy(np.concatenate(advs)).to(device),
         "ret": torch.from_numpy(np.concatenate(rets)).to(device),
+        "value": torch.from_numpy(value).float().to(device),
+        "outcome": torch.from_numpy(outcome).float().to(device),
     }
+
+
+def explained_variance(pred: torch.Tensor, target: torch.Tensor) -> float:
+    """1 = la tête valeur prédit parfaitement le retour, 0 = pas mieux qu'une constante."""
+    var = target.var()
+    if var.item() < 1e-12:
+        return float("nan")
+    return float(1.0 - (target - pred).var() / var)
 
 
 def ppo_update(
@@ -73,6 +86,11 @@ def ppo_update(
     adv_all = batch["adv"]
     adv_all = (adv_all - adv_all.mean()) / (adv_all.std() + 1e-8)
     metrics = {"policy_loss": 0.0, "value_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
+    extra = {}
+    if "value" in batch and "outcome" in batch:
+        ev = explained_variance(batch["value"], batch["outcome"])
+        if np.isfinite(ev):  # NaN n'existe pas en JSON
+            extra["explained_variance"] = ev
     updates = 0
     stop = False
     for _ in range(cfg.epochs):
@@ -119,4 +137,4 @@ def ppo_update(
                 break
         if stop:
             break
-    return {k: v / max(updates, 1) for k, v in metrics.items()}
+    return {**{k: v / max(updates, 1) for k, v in metrics.items()}, **extra}

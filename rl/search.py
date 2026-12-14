@@ -8,7 +8,9 @@ Pour une décision de carte :
    joue la candidate puis suit le réseau, les adversaires suivent le réseau (tirage aléatoire) ;
 4. au bout de l'horizon, la tête « valeur » du réseau estime la suite ;
 5. on retient la carte au meilleur retour moyen. Toutes les candidates sont comparées sur les
-   MÊMES répartitions et les mêmes tirages (nombres aléatoires communs) : moins de bruit.
+   MÊMES répartitions et les mêmes tirages (nombres aléatoires communs) : moins de bruit ;
+6. garde-fou : on ne s'écarte du premier choix du réseau que si le gain est net, c'est-à-dire
+   si l'écart apparié dépasse `margin` erreurs types (margin=0 : meilleure moyenne, sans garde-fou).
 
 Le retour est mesuré comme pendant l'entraînement du modèle (récompense absolue ou relative,
 bonus de victoire), sinon la valeur du réseau et les récompenses simulées ne seraient pas comparables.
@@ -26,7 +28,7 @@ import torch
 
 from engine import Game, GameConfig, Phase, PlayerView
 
-from .encoding import decode, encode
+from .encoding import decode, encode_batch
 from .model import PolicyValueNet, load_checkpoint
 
 
@@ -37,6 +39,8 @@ class CardAnalysis:
     value: float  # retour moyen estimé (unités de récompense)
     heads: float  # même chose convertie en têtes (négatif = perte)
     std_err: float  # erreur type de value
+    gain: float = 0.0  # écart moyen avec le premier choix du réseau (mêmes simulations)
+    gain_err: float = 0.0  # erreur type de cet écart apparié
 
 
 class SearchAgent:
@@ -47,6 +51,7 @@ class SearchAgent:
         samples: int = 32,
         top_k: int = 5,
         horizon: int = 3,
+        margin: float = 0.0,
         name: str = "search",
         seed: int | None = 0,
         device: str = "cpu",
@@ -60,6 +65,7 @@ class SearchAgent:
         self.samples = samples
         self.top_k = top_k
         self.horizon = horizon
+        self.margin = margin
         self.name = name
         self.device = device
         self.rng = random.Random(seed)
@@ -77,11 +83,9 @@ class SearchAgent:
 
     @torch.no_grad()
     def _forward(self, views: list[PlayerView]):
-        enc = [encode(v) for v in views]
-        obs = torch.from_numpy(np.stack([e[0] for e in enc])).to(self.device)
-        mask = torch.from_numpy(np.stack([e[1] for e in enc])).to(self.device)
-        logits, values = self.model(obs, mask)
-        return logits, values.cpu().numpy(), [e[2] for e in enc]
+        obs, mask, orders = encode_batch(views)
+        logits, values = self.model(torch.from_numpy(obs).to(self.device), torch.from_numpy(mask).to(self.device))
+        return logits, values.cpu().numpy(), orders
 
     def _sample_actions(self, views: list[PlayerView], uniforms: list[float]) -> list[int]:
         """Tirage par inversion de la fonction de répartition : un même nombre uniforme donne
@@ -209,17 +213,24 @@ class SearchAgent:
                 returns[i] += float(v)
 
         per_cand = returns.reshape(self.samples, n_cand)
+        root = np.sqrt(self.samples)
+
+        def err(x: np.ndarray) -> float:
+            return float(x.std(ddof=1) / root) if len(x) > 1 else float("nan")
+
         out = []
         for c, card in enumerate(candidates):
             col = per_cand[:, c]
-            se = float(col.std(ddof=1) / np.sqrt(len(col))) if len(col) > 1 else float("nan")
+            diff = col - per_cand[:, 0]  # la candidate 0 est le premier choix du réseau
             out.append(
                 CardAnalysis(
                     card=card,
                     prior=prior[card],
                     value=float(col.mean()),
                     heads=float(col.mean()) / self.reward_scale,
-                    std_err=se,
+                    std_err=err(col),
+                    gain=float(diff.mean()),
+                    gain_err=err(diff),
                 )
             )
         out.sort(key=lambda a: a.value, reverse=True)
@@ -230,7 +241,17 @@ class SearchAgent:
     def choose_card(self, view: PlayerView) -> int:
         if len(view.hand) == 1:
             return view.hand[0]
-        return self.analyze(view)[0].card
+        return self.pick(self.analyze(view))
+
+    def pick(self, analysis: list[CardAnalysis]) -> int:
+        """Meilleure carte simulée, sauf si son avance sur le choix du réseau n'est pas nette."""
+        best = analysis[0]
+        if self.margin <= 0:
+            return best.card
+        network = max(analysis, key=lambda a: a.prior)
+        if best is network or best.gain > self.margin * best.gain_err:
+            return best.card
+        return network.card
 
     def choose_row(self, view: PlayerView) -> int:
         prior = self.policy(view)

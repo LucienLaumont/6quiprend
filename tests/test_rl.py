@@ -18,6 +18,8 @@ from rl.encoding import (
     ROWS_OFFSET,
     decode,
     encode,
+    encode_batch,
+    encode_reference,
     row_order,
 )
 from rl.model import PolicyValueNet, load_model, save_model
@@ -202,3 +204,37 @@ def test_rl_agent_plays_and_reloads(tmp_path):
 
     loaded = make_agent(f"rl:{path}")
     assert loaded.choose_card(view) == agent.choose_card(view)
+
+
+def _collect_views(seed: int, n_players: int, mode: DeckMode, limit: int = 400):
+    """Vues réelles variées : tous les joueurs, plusieurs manches, choix de rangée compris."""
+    rng = random.Random(seed)
+    game = Game(GameConfig(n_players=n_players, mode=mode), seed=seed)
+    views = []
+    while game.phase != Phase.GAME_OVER and len(views) < limit:
+        if game.phase == Phase.ROUND_OVER:
+            game.next_round()
+        elif game.phase == Phase.CHOOSE_ROW:
+            player = game.pending_choice[0]
+            views.append(game.view(player))
+            game.choose_row(player, rng.randrange(4))
+        else:
+            views.extend(game.view(p) for p in range(n_players))
+            game.submit_cards({p: rng.choice(game.hands[p]) for p in range(n_players)})
+    return views
+
+
+@pytest.mark.parametrize("mode", list(DeckMode))
+@pytest.mark.parametrize("n_players", [2, 4, 7, 10])
+def test_encode_batch_matches_reference(mode, n_players):
+    views = _collect_views(n_players, n_players, mode)
+    assert any(v.pending_card is not None for v in views) or n_players == 2
+    obs, mask, orders = encode_batch(views)
+    assert obs.shape == (len(views), OBS_SIZE) and obs.dtype == np.float32
+    for i, view in enumerate(views):
+        ref_obs, ref_mask, ref_order = encode_reference(view)
+        np.testing.assert_allclose(obs[i], ref_obs, rtol=0, atol=1e-6)
+        assert (mask[i] == ref_mask).all()
+        assert orders[i] == ref_order
+    single = encode(views[-1])
+    np.testing.assert_allclose(single[0], obs[-1], atol=1e-6)

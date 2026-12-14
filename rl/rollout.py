@@ -25,7 +25,7 @@ import torch
 from agents import Agent
 from engine import HAND_SIZE, CardsRevealed, DeckMode, Game, GameConfig, Phase, RoundEnded, RowTaken
 
-from .encoding import decode, encode
+from .encoding import decode, encode_batch
 from .model import PolicyValueNet
 
 LEARNER = "learner"
@@ -95,9 +95,9 @@ class RolloutStats:
 
 
 @torch.no_grad()
-def _infer(model: PolicyValueNet, obs: list[np.ndarray], masks: list[np.ndarray], device):
-    o = torch.from_numpy(np.stack(obs)).to(device)
-    m = torch.from_numpy(np.stack(masks)).to(device)
+def _infer(model: PolicyValueNet, obs: np.ndarray, masks: np.ndarray, device):
+    o = torch.from_numpy(obs).to(device)
+    m = torch.from_numpy(masks).to(device)
     logits, values = model(o, m)
     dist = torch.distributions.Categorical(logits=logits)
     actions = dist.sample()
@@ -160,8 +160,7 @@ def collect(
                 view = game.view(p)
                 if isinstance(actor, (str, PolicyValueNet)):
                     net = model if actor == LEARNER else actor
-                    obs, mask, order = encode(view)
-                    requests.setdefault(id(net), (net, []))[1].append((g, p, obs, mask, order))
+                    requests.setdefault(id(net), (net, []))[1].append((g, p, view))
                 elif game.phase == Phase.CHOOSE_CARDS:
                     decisions[g][p] = actor.choose_card(view)
                 else:
@@ -169,8 +168,9 @@ def collect(
 
         # 2. Inférence par lot.
         for net, reqs in requests.values():
-            actions, logps, values = _infer(net, [r[2] for r in reqs], [r[3] for r in reqs], device)
-            for (g, p, obs, mask, order), a, lp, v in zip(reqs, actions, logps, values):
+            all_obs, all_masks, orders = encode_batch([r[2] for r in reqs])
+            actions, logps, values = _infer(net, all_obs, all_masks, device)
+            for (g, p, _), obs, mask, order, a, lp, v in zip(reqs, all_obs, all_masks, orders, actions, logps, values):
                 decisions[g][p] = decode(int(a), order)[1]
                 if seats[g][p] == LEARNER:
                     t = trajs[(g, p)]

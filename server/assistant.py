@@ -175,9 +175,9 @@ def suggest(sid: str) -> dict:
             return {
                 "decision": "card",
                 "kind": "search",
-                "best": analysis[0].card,
+                "best": advisor.pick(analysis),
                 "cards": [
-                    {"card": a.card, "prior": round(a.prior, 4), "heads": round(a.heads, 2), "std_err": round(a.std_err / advisor.reward_scale, 2)}
+                    {"card": a.card, "prior": round(a.prior, 4), "heads": round(a.heads, 2), "std_err": round(a.std_err / advisor.reward_scale, 2), "gain": round(a.gain / advisor.reward_scale, 2), "gain_err": round(a.gain_err / advisor.reward_scale, 2)}
                     for a in analysis
                 ],
                 "objective": advisor.reward,

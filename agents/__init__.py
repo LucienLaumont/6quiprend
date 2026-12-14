@@ -11,13 +11,13 @@ def make_agent(name: str, seed: int | None = None) -> Agent:
 
         return RLAgent.from_checkpoint(name[3:], seed=seed)
     if name.startswith("search:"):
-        # « search:chemin/best.pt?samples=32&horizon=3&top_k=5 »
+        # « search:chemin/best.pt?samples=32&horizon=3&top_k=5&margin=1 »
         from urllib.parse import parse_qsl
 
         from rl.search import SearchAgent
 
         path, _, query = name[7:].partition("?")
-        params = {k: int(v) for k, v in parse_qsl(query)}
+        params = {k: float(v) if k == "margin" else int(v) for k, v in parse_qsl(query)}
         return SearchAgent.from_checkpoint(path, seed=seed, **params)
     if name == "random":
         return RandomAgent(seed)

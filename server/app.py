@@ -217,7 +217,7 @@ def hint(sid: str) -> dict:
                 "decision": "card",
                 "kind": "search",
                 "advisor": s.advisor,
-                "best": analysis[0].card,
+                "best": advisor.pick(analysis),  # type: ignore[attr-defined]
                 "values": {str(a.card): round(a.heads, 2) for a in analysis},
             }
         if hasattr(advisor, "action_probs"):
