@@ -1,0 +1,158 @@
+{
+  "name": "validation-garde-fou",
+  "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&margin=1",
+  "baseline": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+  "created": "2026-12-14 18:49:33",
+  "seconds": 4447.0,
+  "deals": 100,
+  "seed": 5000000,
+  "target": 66,
+  "results": [
+    {
+      "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&margin=1",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "reduced",
+      "target": 66,
+      "deals": 100,
+      "games": 400,
+      "win_rate": {
+        "mean": 0.62,
+        "ci95": 0.045923845613794104
+      },
+      "rank": {
+        "mean": 1.54625,
+        "ci95": 0.07899899804376756
+      },
+      "score_gap": {
+        "mean": -21.6,
+        "ci95": 1.5792199583236264
+      },
+      "heads_per_round": {
+        "mean": 7.9715,
+        "ci95": 0.3107017157339896
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 1.7840040576854588e-56,
+      "baseline": {
+        "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "reduced",
+        "target": 66,
+        "deals": 100,
+        "games": 400,
+        "win_rate": {
+          "mean": 0.6,
+          "ci95": 0.04761944047456995
+        },
+        "rank": {
+          "mean": 1.545,
+          "ci95": 0.07601583168437129
+        },
+        "score_gap": {
+          "mean": -21.105833333333333,
+          "ci95": 1.630312758998985
+        },
+        "heads_per_round": {
+          "mean": 8.148125,
+          "ci95": 0.30722503544454205
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 2.3760906124593436e-47
+      },
+      "comparison": {
+        "a": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&margin=1",
+        "b": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+        "deals": 100,
+        "win_diff": {
+          "mean": 0.02,
+          "ci95": 0.06207057403968617
+        },
+        "score_gap_diff": {
+          "mean": -0.49416666666666637,
+          "ci95": 1.9230687709404868
+        },
+        "heads_diff": {
+          "mean": -0.17662499999999992,
+          "ci95": 0.3625800248748455
+        },
+        "p_value_win": 0.5276880336611901,
+        "p_value_score": 0.6145025695049322
+      }
+    },
+    {
+      "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&margin=1",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "full",
+      "target": 66,
+      "deals": 100,
+      "games": 400,
+      "win_rate": {
+        "mean": 0.37125,
+        "ci95": 0.044520762095630814
+      },
+      "rank": {
+        "mean": 2.05,
+        "ci95": 0.09669202906573263
+      },
+      "score_gap": {
+        "mean": -10.977500000000001,
+        "ci95": 2.0284693841227264
+      },
+      "heads_per_round": {
+        "mean": 10.383333333333333,
+        "ci95": 0.4073045717374765
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 4.699936952372265e-08,
+      "baseline": {
+        "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "full",
+        "target": 66,
+        "deals": 100,
+        "games": 400,
+        "win_rate": {
+          "mean": 0.39125,
+          "ci95": 0.04562382722998051
+        },
+        "rank": {
+          "mean": 2.0875,
+          "ci95": 0.09584176510996623
+        },
+        "score_gap": {
+          "mean": -10.535833333333333,
+          "ci95": 1.8684971852299168
+        },
+        "heads_per_round": {
+          "mean": 10.472779761904762,
+          "ci95": 0.3862488624916146
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 6.471567834868386e-10
+      },
+      "comparison": {
+        "a": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&margin=1",
+        "b": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+        "deals": 100,
+        "win_diff": {
+          "mean": -0.02,
+          "ci95": 0.06265392036715449
+        },
+        "score_gap_diff": {
+          "mean": -0.4416666666666669,
+          "ci95": 2.5220089713168976
+        },
+        "heads_diff": {
+          "mean": -0.08944642857142854,
+          "ci95": 0.5112310600241514
+        },
+        "p_value_win": 0.5315385175565248,
+        "p_value_score": 0.7314142439030304
+      }
+    }
+  ]
+}

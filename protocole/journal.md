@@ -90,3 +90,20 @@ le maximum de 14 évaluations sélectionne surtout un tirage chanceux. Le résea
 
 Hypothèse : avec `margin=1`, le conseiller (32/5/3) gagne au moins autant qu'avec `margin=0`.
 Validation, 100 donnes par mode : `reports/validation-garde-fou.json`.
+
+| Mode | `margin=1` | `margin=0` | Différence appariée |
+|---|---|---|---|
+| réduit | 62,0 % ± 4,6 | 60,0 % ± 4,8 | +2,0 ± 6,2 (p = 0,53) |
+| complet | 37,1 % ± 4,5 | 39,1 % ± 4,6 | −2,0 ± 6,3 (p = 0,53) |
+
+Décision : aucun effet mesurable → réglage le plus simple, `margin=0`. Sur ces mêmes donnes de
+validation, le réseau `cards-v2` seul faisait 55,6 % / 31,9 % : le conseiller 32/5/3 semble ajouter
+environ +5 points (mesures non appariées).
+
+## Test final n° 2 — conseiller vs réseau seul (hypothèses écrites avant le test)
+
+`search:cards-v2?samples=32&top_k=5&horizon=3` contre `rl:cards-v2`, 3 × `counting`, 4 joueurs,
+200 donnes de test par mode, comparaison appariée.
+
+- H4 : le conseiller gagne plus souvent que le réseau seul en mode réduit (p < 0,05).
+- H5 : idem en mode complet (p < 0,05).
