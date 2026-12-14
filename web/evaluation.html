@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Évaluation des modèles</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+    .controls label { color: var(--text-secondary); }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
+    .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: -1px; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+    th { color: var(--text-secondary); font-weight: 600; font-size: 12.5px; }
+    th:first-child, td:first-child { text-align: left; }
+    .table-wrap { overflow-x: auto; }
+    .verdict { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+    .verdict.yes::before { content: "✓"; color: var(--good-text); }
+    .verdict.no::before { content: "–"; color: var(--text-secondary); }
+    .verdict.worse::before { content: "✗"; color: var(--critical); }
+    details { color: var(--text-secondary); }
+    details summary { cursor: pointer; color: var(--text-primary); font-weight: 600; }
+    details li { margin: 4px 0; }
+    .headline { font-size: 15px; margin: 0; }
+    .headline b { font-size: 22px; }
+    code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Évaluation des modèles</h1>
+    <nav><a href="/">Jouer</a><a href="/assistant">Assistant</a><a href="/training">Entraînement</a><a href="/evaluation" class="active">Évaluation</a></nav>
+  </header>
+  <main>
+    <div class="controls">
+      <label for="report">Rapport</label>
+      <select id="report"></select>
+      <span id="meta" class="muted"></span>
+    </div>
+
+    <div id="empty" class="panel" style="display:none">
+      Aucun rapport. Lance par exemple
+      <code>python -m evaluation rl:checkpoints/cards-v2/best.pt --opponents counting smallest_gap</code>.
+    </div>
+
+    <div id="content" class="stack">
+      <section class="panel">
+        <details>
+          <summary>Méthode : comment lire ces résultats</summary>
+          <ul>
+            <li><b>Parties complètes</b> jusqu'au score cible : on mesure la victoire, l'objectif réel.</li>
+            <li><b>Format duplicate</b> : chaque donne (suite de distributions) est rejouée avec le joueur évalué à chaque siège, face aux mêmes adversaires. La chance de la distribution s'annule.</li>
+            <li><b>Intervalles de confiance à 95 %</b> calculés au niveau de la donne (les parties d'une même donne ne sont pas indépendantes).</li>
+            <li><b>Donnes de test</b> jamais utilisées pendant l'entraînement ni pour choisir le meilleur modèle : pas de résultat flatteur par sélection.</li>
+            <li><b>p-valeur</b> : probabilité d'observer un tel écart si le joueur n'était pas meilleur (que le hasard, ou que le joueur de comparaison). Sous 0,05 : significatif ; sous 0,001 : très significatif.</li>
+            <li><b>Comparaison appariée</b> : deux joueurs évalués sur les mêmes donnes ; on mesure la différence donne par donne, beaucoup plus précis que deux taux indépendants.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="panel" id="headline-panel"><p class="headline" id="headline"></p></section>
+
+      <section class="panel">
+        <h2>Taux de victoire</h2>
+        <p class="sub">Point : taux observé ; barre : intervalle de confiance à 95 %. Pointillés : taux attendu au hasard (1 / nombre de joueurs).</p>
+        <div class="legend" id="legend-win"></div>
+        <div id="chart-win"></div>
+      </section>
+
+      <section class="panel" id="cmp-panel">
+        <h2>Comparaison appariée</h2>
+        <p class="sub" id="cmp-sub"></p>
+        <div id="chart-cmp"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Écart de score en fin de partie</h2>
+        <p class="sub">Score final du joueur évalué moins la moyenne de ses adversaires. Négatif : il finit devant.</p>
+        <div id="chart-gap"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Détail par configuration</h2>
+        <div class="table-wrap" id="table"></div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/static/evaluation.js"></script>
+</body>
+</html>

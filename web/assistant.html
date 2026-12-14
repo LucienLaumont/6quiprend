@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistant de partie</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/cards.css">
+  <style>
+    main { max-width: 1100px; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+    .form label, .field { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12.5px; }
+    .field input { font-size: 15px; letter-spacing: .3px; }
+    .preview { display: flex; flex-wrap: wrap; gap: 4px; min-height: 30px; margin-top: 6px; }
+    .error { color: var(--critical); font-weight: 600; min-height: 20px; }
+    .board { display: flex; flex-direction: column; gap: 4px; }
+    .board .card { --card-w: 50px; --card-h: 70px; }
+    .board .card .num { font-size: 21px; margin-top: 8px; }
+    .board .card .band { height: 17px; }
+    .row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 12px; border: 1.5px solid transparent; }
+    .row .label { width: 16px; color: var(--text-secondary); font-weight: 650; }
+    .row .total { margin-left: 8px; color: var(--text-secondary); font-size: 13px; }
+    .row.choosable { border-color: var(--accent); cursor: pointer; }
+    .row.choosable:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    .row.suggested { border-color: var(--good); border-style: solid; background: color-mix(in srgb, var(--good) 10%, transparent); }
+    .hand { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hand .opt { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+    .hand .opt.selected .card { transform: translateY(-6px); box-shadow: 0 0 0 3px var(--accent), 0 6px 14px rgba(0,0,0,.3); }
+    .hand .opt.best .card { box-shadow: 0 0 0 3px var(--good); }
+    .hand .opt.best.selected .card { box-shadow: 0 0 0 3px var(--good), 0 0 0 6px var(--accent); }
+    .hint { font-size: 11.5px; color: var(--text-secondary); text-align: center; font-variant-numeric: tabular-nums; min-height: 16px; }
+    .opt.best .hint { color: var(--good-text); font-weight: 650; }
+    .advice { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+    .advice b { font-size: 22px; }
+    .others { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+    .others input { width: 100%; font-size: 16px; }
+    .split { display: grid; grid-template-columns: 1fr 260px; gap: 12px; align-items: start; }
+    @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+    .scores div { display: flex; justify-content: space-between; padding: 4px 0; font-variant-numeric: tabular-nums; }
+    .log { font-size: 12.5px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 3px; max-height: 240px; overflow-y: auto; }
+    .spinner { color: var(--text-secondary); }
+    details summary { cursor: pointer; color: var(--text-secondary); }
+    .muted-small { color: var(--text-secondary); font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Assistant de partie</h1>
+    <nav><a href="/">Jouer</a><a href="/assistant" class="active">Assistant</a><a href="/training">Entraînement</a><a href="/evaluation">Évaluation</a></nav>
+  </header>
+  <main class="stack">
+    <!-- 1. Configuration -->
+    <section class="panel" id="setup">
+      <h2>Ta partie</h2>
+      <p class="sub">Pour une vraie partie autour d'une table : tu saisis ce que tu vois, le conseiller te suggère la carte à jouer.</p>
+      <div class="form">
+        <label>Joueurs (toi compris) <input id="players" type="number" min="2" max="10" value="4"></label>
+        <label>Mode
+          <select id="mode">
+            <option value="reduced">Réduit (10n+4 cartes)</option>
+            <option value="full">Complet (104 cartes)</option>
+          </select>
+        </label>
+        <label>Score de fin <input id="target" type="number" min="1" value="66"></label>
+        <label>Conseiller <select id="advisor"></select></label>
+        <button class="primary" id="start">Commencer</button>
+      </div>
+    </section>
+
+    <!-- 2. Début de manche -->
+    <section class="panel" id="round-setup" style="display:none">
+      <h2 id="round-setup-title">Début de manche</h2>
+      <p class="sub">Tape les numéros séparés par des espaces (ex. <code>3 17 25 40</code>).</p>
+      <div class="stack">
+        <div class="field">Ta main (10 cartes)
+          <input id="in-hand" autocomplete="off" placeholder="ex. 4 12 19 27 33 38 41 52 60 77">
+          <div class="preview" id="pv-hand"></div>
+        </div>
+        <div class="field">Les 4 cartes du plateau
+          <input id="in-rows" autocomplete="off" placeholder="ex. 8 23 45 61">
+          <div class="preview" id="pv-rows"></div>
+        </div>
+        <div class="field" id="scores-field">Scores avant la manche (toi d'abord, puis les autres dans l'ordre)
+          <input id="in-scores" autocomplete="off" placeholder="0 0 0 0">
+        </div>
+        <details>
+          <summary>Je rejoins une manche déjà commencée</summary>
+          <div class="form" style="margin-top:8px">
+            <label>Tour en cours (1-10) <input id="in-turn" type="number" min="1" max="10" value="1"></label>
+            <div class="field" style="grid-column: span 3">Cartes déjà jouées cette manche (hors plateau actuel)
+              <input id="in-played" autocomplete="off" placeholder="optionnel : améliore le comptage des cartes">
+            </div>
+          </div>
+          <p class="muted-small">Dans ce cas, saisis le plateau tel qu'il est (une carte par rangée suffit : la dernière) et ta main actuelle.</p>
+        </details>
+        <div class="error" id="round-error"></div>
+        <div><button class="primary" id="start-round">Valider la manche</button></div>
+      </div>
+    </section>
+
+    <!-- 3. Jeu -->
+    <div class="split" id="play" style="display:none">
+      <div class="stack">
+        <section class="panel">
+          <div class="advice" id="advice"></div>
+        </section>
+        <section class="panel">
+          <h2>Plateau</h2>
+          <p class="sub" id="board-sub"></p>
+          <div class="board" id="board"></div>
+        </section>
+        <section class="panel" id="turn-panel">
+          <h2>Ta main</h2>
+          <p class="sub">Clique la carte que tu joues (la carte conseillée est entourée en vert).</p>
+          <div class="hand" id="hand"></div>
+          <h2 style="margin-top:16px">Cartes révélées par les adversaires</h2>
+          <div class="others" id="others"></div>
+          <div class="error" id="turn-error"></div>
+          <button class="primary" id="submit-turn">Valider le tour</button>
+        </section>
+        <section class="panel" id="round-end" style="display:none">
+          <h2 id="round-end-title">Fin de manche</h2>
+          <p class="sub">Les scores sont reportés automatiquement sur la manche suivante.</p>
+          <button class="primary" id="next-round">Saisir la manche suivante</button>
+        </section>
+      </div>
+      <aside class="panel">
+        <h2 id="score-title">Scores</h2>
+        <div class="scores" id="scores"></div>
+        <h2 style="margin-top:14px">Journal</h2>
+        <div class="log" id="log"></div>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="/static/assistant.js"></script>
+</body>
+</html>

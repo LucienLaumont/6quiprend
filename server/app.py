@@ -34,19 +34,25 @@ _sessions: dict[str, "Session"] = {}
 _agent_cache: dict[str, Agent] = {}
 
 
+SEARCH_PARAMS = "samples=32&top_k=5&horizon=3"
+
+
 def available_agents() -> list[str]:
     models = sorted(ROOT.glob("checkpoints/*/best.pt"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return [f"rl:{p.relative_to(ROOT).as_posix()}" for p in models] + list(AGENT_NAMES)
+    paths = [p.relative_to(ROOT).as_posix() for p in models]
+    return [f"search:{p}?{SEARCH_PARAMS}" for p in paths] + [f"rl:{p}" for p in paths] + list(AGENT_NAMES)
 
 
 def get_agent(spec: str) -> Agent:
     """Les joueurs sont sans état : une instance par type suffit."""
     if spec not in _agent_cache:
-        if spec.startswith("rl:"):
-            spec_path = ROOT / spec[3:]
+        if spec.startswith(("rl:", "search:")):
+            kind, _, rest = spec.partition(":")
+            rel, sep, query = rest.partition("?")
+            spec_path = ROOT / rel
             if not spec_path.is_file():
-                raise HTTPException(400, f"Modèle introuvable : {spec[3:]}")
-            _agent_cache[spec] = make_agent(f"rl:{spec_path}")
+                raise HTTPException(400, f"Modèle introuvable : {rel}")
+            _agent_cache[spec] = make_agent(f"{kind}:{spec_path}{sep}{query}")
         else:
             try:
                 _agent_cache[spec] = make_agent(spec, seed=0)
@@ -205,6 +211,15 @@ def hint(sid: str) -> dict:
             raise HTTPException(409, "Pas de décision à prendre")
         advisor = get_agent(s.advisor)
         is_row = view.pending_card is not None
+        if hasattr(advisor, "analyze") and not is_row:
+            analysis = advisor.analyze(view)  # type: ignore[attr-defined]
+            return {
+                "decision": "card",
+                "kind": "search",
+                "advisor": s.advisor,
+                "best": analysis[0].card,
+                "values": {str(a.card): round(a.heads, 2) for a in analysis},
+            }
         if hasattr(advisor, "action_probs"):
             values = advisor.action_probs(view)  # type: ignore[attr-defined]
             best = max(values, key=values.get)
@@ -297,6 +312,39 @@ def run_metrics(name: str, since: int = 0) -> dict:
     return {"info": _read_run_info(run), "rows": rows[since:], "next": len(rows)}
 
 
+# --- Rapports d'évaluation (python -m evaluation) ----------------------------------
+
+REPORTS = ROOT / "reports"
+
+
+@app.get("/api/reports")
+def list_reports() -> dict:
+    if not REPORTS.is_dir():
+        return {"reports": []}
+    out = []
+    for path in sorted(REPORTS.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        out.append({
+            "name": path.stem,
+            "candidate": data.get("candidate"),
+            "baseline": data.get("baseline"),
+            "created": data.get("created"),
+            "configs": len(data.get("results", [])),
+        })
+    return {"reports": out}
+
+
+@app.get("/api/reports/{name}")
+def get_report(name: str) -> dict:
+    path = REPORTS / f"{name}.json"
+    if not re.fullmatch(r"[\w.-]+", name) or not path.is_file():
+        raise HTTPException(404, "Rapport introuvable")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 # --- Pages ----------------------------------------------------------------------
 
 
@@ -308,6 +356,21 @@ def index() -> FileResponse:
 @app.get("/training")
 def training() -> FileResponse:
     return FileResponse(WEB / "training.html")
+
+
+@app.get("/evaluation")
+def evaluation_page() -> FileResponse:
+    return FileResponse(WEB / "evaluation.html")
+
+
+@app.get("/assistant")
+def assistant_page() -> FileResponse:
+    return FileResponse(WEB / "assistant.html")
+
+
+from .assistant import router as assistant_router  # noqa: E402
+
+app.include_router(assistant_router)
 
 
 app.mount("/static", StaticFiles(directory=WEB), name="static")

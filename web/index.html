@@ -5,62 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rangées : jouer contre l'IA</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/cards.css">
   <style>
-    :root {
-      --pen-1: #8a8f98;
-      --pen-2: #257de0;
-      --pen-3: #f2a600;
-      --pen-5: #ec4647;
-      --pen-7: #6a4ce2;
-      --card-face: #fffdf8;
-      --card-ink: #1d1d1f;
-      --card-w: 62px;
-      --card-h: 88px;
-    }
-
-    /* --- Cartes ------------------------------------------------------------- */
-    .card {
-      position: relative;
-      width: var(--card-w);
-      height: var(--card-h);
-      border-radius: 9px;
-      background: var(--card-face);
-      color: var(--card-ink);
-      box-shadow: 0 1px 2px rgba(0,0,0,.25), inset 0 0 0 1px rgba(0,0,0,.08);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      overflow: hidden;
-      flex: none;
-      user-select: none;
-      transition: transform .15s ease, box-shadow .15s ease, opacity .2s;
-    }
-    .card .band {
-      width: 100%;
-      height: 22px;
-      background: var(--pen);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-    }
-    .card .pip { width: 6px; height: 6px; border-radius: 50%; background: var(--pip, #fff); }
-    .card .num { font-size: 27px; font-weight: 750; margin-top: 10px; letter-spacing: -0.5px; }
-    .card .corner { position: absolute; bottom: 4px; right: 6px; font-size: 10px; font-weight: 700; color: var(--pen); }
-    .card[data-pen="1"] { --pen: var(--pen-1); }
-    .card[data-pen="2"] { --pen: var(--pen-2); }
-    .card[data-pen="3"] { --pen: var(--pen-3); --pip: #1d1d1f; }
-    .card[data-pen="5"] { --pen: var(--pen-5); }
-    .card[data-pen="7"] { --pen: var(--pen-7); }
-    .card.slot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border); }
-    .card.slot.danger { box-shadow: inset 0 0 0 1.5px var(--critical); opacity: .55; }
-    .card.slot.danger::after { content: "6e"; color: var(--critical); font-size: 12px; font-weight: 700; margin: auto; }
-    .card.small { --card-w: 46px; --card-h: 66px; }
-    .card.small .num { font-size: 19px; margin-top: 7px; }
-    .card.small .band { height: 16px; }
-    .card.small .pip { width: 4px; height: 4px; }
-    .card.new { animation: drop .35s ease; }
-    @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
 
     /* --- Mise en page ----------------------------------------------------- */
     .layout { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
@@ -117,7 +63,7 @@
 <body>
   <header class="top">
     <h1>Rangées</h1>
-    <nav><a href="/" class="active">Jouer</a><a href="/training">Entraînement</a></nav>
+    <nav><a href="/" class="active">Jouer</a><a href="/assistant">Assistant</a><a href="/training">Entraînement</a><a href="/evaluation">Évaluation</a></nav>
   </header>
   <main>
     <section class="panel" id="setup-panel" style="margin-bottom:16px">

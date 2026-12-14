@@ -167,6 +167,56 @@ export function lineChart(container, series, options = {}) {
   });
 }
 
+/**
+ * Intervalles de confiance (« forest plot ») : un point par ligne et sa barre d'erreur.
+ * items : [{ label, value, ci, color, detail }]
+ * options : { ref, refLabel, format, min, max }
+ */
+export function intervalChart(container, items, options = {}) {
+  const rowH = 34;
+  const labelW = Math.min(260, Math.max(140, ...items.map((i) => i.label.length * 7)));
+  const width = Math.max(container.clientWidth, 320);
+  const height = items.length * rowH + 34;
+  const format = options.format || ((v) => v.toFixed(2));
+  container.innerHTML = "";
+  if (!items.length) return;
+  let lo = Math.min(...items.map((i) => i.value - i.ci), options.ref ?? Infinity);
+  let hi = Math.max(...items.map((i) => i.value + i.ci), options.ref ?? -Infinity);
+  if (options.min !== undefined) lo = Math.min(lo, options.min);
+  if (options.max !== undefined) hi = Math.max(hi, options.max);
+  const t = niceTicks(lo, hi, Math.max(2, Math.floor((width - labelW) / 90)));
+  const x0 = labelW + 10;
+  const x1 = width - 16;
+  const sx = (v) => x0 + ((v - t.lo) / (t.hi - t.lo)) * (x1 - x0);
+  const svg = el("svg", { width, height, role: "img" }, container);
+  for (const tick of t.ticks) {
+    el("line", { x1: sx(tick), x2: sx(tick), y1: 4, y2: height - 24, stroke: "var(--grid)" }, svg);
+    const tx = el("text", { x: sx(tick), y: height - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--text-secondary)" }, svg);
+    tx.textContent = format(tick);
+  }
+  if (options.ref !== undefined) {
+    el("line", { x1: sx(options.ref), x2: sx(options.ref), y1: 4, y2: height - 24, stroke: "var(--text-secondary)", "stroke-dasharray": "4 4" }, svg);
+    if (options.refLabel) {
+      const tx = el("text", { x: sx(options.ref) + 4, y: 12, "font-size": 11, fill: "var(--text-secondary)" }, svg);
+      tx.textContent = options.refLabel;
+    }
+  }
+  items.forEach((it, i) => {
+    const y = 20 + i * rowH;
+    const label = el("text", { x: labelW, y: y + 4, "text-anchor": "end", "font-size": 12.5, fill: "var(--text-primary)" }, svg);
+    label.textContent = it.label;
+    const color = it.color || "var(--series-1)";
+    el("line", { x1: sx(it.value - it.ci), x2: sx(it.value + it.ci), y1: y, y2: y, stroke: color, "stroke-width": 2, "stroke-linecap": "round" }, svg);
+    for (const v of [it.value - it.ci, it.value + it.ci]) el("line", { x1: sx(v), x2: sx(v), y1: y - 5, y2: y + 5, stroke: color, "stroke-width": 2 }, svg);
+    el("circle", { cx: sx(it.value), cy: y, r: 5, fill: color, stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
+    const hit = el("rect", { x: 0, y: y - rowH / 2, width, height: rowH, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", (evt) =>
+      showTooltip(evt, `<div class="t-title">${escapeHtml(it.label)}</div><div class="t-row">valeur<span class="v">${format(it.value)}</span></div><div class="t-row">IC 95 %<span class="v">${format(it.value - it.ci)} – ${format(it.value + it.ci)}</span></div>${it.detail ? `<div class="t-row" style="margin-top:4px">${escapeHtml(it.detail)}</div>` : ""}`)
+    );
+    hit.addEventListener("mouseleave", hideTooltip);
+  });
+}
+
 /** Barres verticales. bars : [{ label, value, title }] */
 export function barChart(container, bars, options = {}) {
   const height = options.height || 200;

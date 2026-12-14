@@ -1,5 +1,7 @@
 // Interface de jeu : partie contre les IA, avec conseils optionnels.
 
+import { cardEl, rowPenalty, slotEl } from "/static/cards.js";
+
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ROW_LIMIT = 5;
@@ -11,37 +13,12 @@ let consumed = new Set(); // cartes révélées déjà posées
 let busy = false;
 let hint = null;
 
-function bullheads(c) {
-  if (c === 55) return 7;
-  if (c % 11 === 0) return 5;
-  if (c % 10 === 0) return 3;
-  if (c % 5 === 0) return 2;
-  return 1;
-}
-
-const rowPenalty = (row) => row.reduce((a, c) => a + bullheads(c), 0);
 const name = (p) => game.players[p];
 
 function agentLabel(spec) {
+  if (spec.startsWith("search:")) return `Conseiller qui simule (${spec.split("?")[0].split("/").slice(-2, -1)[0]})`;
   if (spec.startsWith("rl:")) return `IA entraînée (${spec.split("/").slice(-2, -1)[0]})`;
   return { counting: "Heuristique counting", smallest_gap: "Heuristique plus petit écart", random: "Aléatoire" }[spec] || spec;
-}
-
-function cardEl(c, { small = false, isNew = false } = {}) {
-  const pen = bullheads(c);
-  const d = document.createElement("div");
-  d.className = `card${small ? " small" : ""}${isNew ? " new" : ""}`;
-  d.dataset.pen = pen;
-  d.dataset.card = c;
-  d.setAttribute("aria-label", `Carte ${c}, ${pen} tête${pen > 1 ? "s" : ""}`);
-  d.innerHTML = `<div class="band">${'<span class="pip"></span>'.repeat(pen)}</div><div class="num">${c}</div><div class="corner">${pen}</div>`;
-  return d;
-}
-
-function slotEl(danger) {
-  const d = document.createElement("div");
-  d.className = `card slot${danger ? " danger" : ""}`;
-  return d;
 }
 
 // --- Rendu -------------------------------------------------------------------------
@@ -109,7 +86,11 @@ function renderHand() {
       const best = cardHint.best === c;
       if (best) card.classList.add("best");
       h.classList.toggle("best", best);
-      if (cardHint.kind === "probability") {
+      if (cardHint.kind === "search") {
+        // Bilan estimé par simulation, en têtes (relatif aux adversaires si le modèle vise la victoire).
+        h.textContent = v === undefined ? "non retenue" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+        h.title = "Bilan estimé par simulation (en têtes, plus haut = mieux)";
+      } else if (cardHint.kind === "probability") {
         h.innerHTML = `${Math.round(v * 100)} %<div class="bar"><span style="width:${Math.round(v * 100)}%"></span></div>`;
       } else if (cardHint.kind === "expected_penalty") {
         h.textContent = `≈ ${v.toFixed(1)} tête${v >= 2 ? "s" : ""}`;
@@ -292,6 +273,9 @@ async function init() {
   for (const id of ["opponent", "advisor"]) {
     $(id).innerHTML = agents.map((a) => `<option value="${a}">${agentLabel(a)}</option>`).join("");
   }
+  // Adversaires : le réseau seul (rapide). Conseiller : celui qui simule (plus fort, ~0,5 s).
+  $("opponent").value = agents.find((a) => a.startsWith("rl:")) || agents[0];
+  $("advisor").value = agents.find((a) => a.startsWith("search:")) || agents[0];
   $("start").addEventListener("click", start);
   $("show-hint").addEventListener("change", refreshHint);
 

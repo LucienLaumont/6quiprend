@@ -108,6 +108,10 @@ class SearchAgent:
         pool = sorted(view.unseen)
         self.rng.shuffle(pool)
         h = len(view.hand)
+        if len(pool) < h * (view.n_players - 1):
+            raise ValueError(
+                f"État incohérent : {len(pool)} cartes inconnues pour {view.n_players - 1} mains de {h} cartes"
+            )
         hands, k = [], 0
         for p in range(view.n_players):
             if p == view.player:
