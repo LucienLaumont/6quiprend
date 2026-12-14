@@ -108,7 +108,35 @@ function show(screen) {
     li.classList.toggle("current", li.dataset.step === screen);
     li.classList.toggle("done", i < order.indexOf(screen));
   });
+  document.body.classList.toggle("is-play", screen === "play");
   window.scrollTo({ top: 0, behavior: motion.matches ? "auto" : "smooth" });
+  if (screen === "play") layout();
+}
+
+// --- Mise en page du jeu : tout tient dans la fenêtre ------------------------------------
+const narrow = () => innerWidth <= 860;
+
+/** Taille des cartes selon la place : main dans le bandeau, plateau dans l'espace restant. */
+function layout() {
+  if ($("screen-play").hidden) return;
+  const dock = $("dock");
+  const handW = narrow()
+    ? Math.floor(clamp((dock.clientWidth - 20 - 9 * 4) / 10, 30, 56))
+    : Math.floor(clamp(Math.min((dock.clientWidth - 150 - 9 * 8) / 10, innerHeight * 0.075), 34, 66));
+  document.documentElement.style.setProperty("--hand-w", `${handW}px`);
+  const board = $("board");
+  const rows = board.querySelector(".row-cards");
+  if (!rows) return;
+  const byW = ((rows.clientWidth - 5 * 6) / 6) * 1.42;
+  let h;
+  if (narrow()) h = Math.min(byW, 84);
+  else {
+    const byH = (board.clientHeight - 3 * 6) / 4 - 10;
+    h = Math.min(byH, byW, 160);
+  }
+  h = Math.max(44, Math.floor(h));
+  board.style.setProperty("--card-h", `${h}px`);
+  board.style.setProperty("--card-w", `${Math.floor(h / 1.42)}px`);
 }
 
 function setUrl(id) {
@@ -192,6 +220,7 @@ function goDeal(prefill = null) {
   $("score-inputs").innerHTML = Array.from({ length: S.n_players }, (_, p) =>
     `<label>${avatar(p)}<span class="nm">${esc(nameOf(p))}</span><input type="number" min="0" inputmode="numeric" data-p="${p}" value="${before[p] ?? 0}"></label>`
   ).join("");
+  $("scores-sum").textContent = S.scores.some((x) => x) ? `· ${S.scores.join(" / ")}` : "· tous à 0";
   const picker = $("picker");
   picker.innerHTML = "";
   for (let c = 1; c <= deckSize(); c++) {
@@ -329,10 +358,11 @@ function goPlay() {
 function render() {
   renderTableHead();
   renderBoard();
-  if (!anim) renderStrip();
   renderPrompt();
   const over = isOver();
-  $("turn-panel").hidden = !!anim || S.phase !== "choose_cards";
+  const turnOn = !anim && S.phase === "choose_cards";
+  $("turn-panel").classList.toggle("ghosted", !turnOn);
+  $("reveal").hidden = !anim;
   $("round-banner").hidden = !!anim || !over;
   $("redeal").hidden = over;
   if (over && !anim) {
@@ -340,7 +370,7 @@ function render() {
     $("banner-title").textContent = S.phase === "game_over" ? winnersText() : `Prochaine étape : la donne de la manche ${S.round + 1}`;
     $("next-round").textContent = S.phase === "game_over" ? "Nouvelle partie →" : "Donne suivante →";
   }
-  if (!$("turn-panel").hidden) {
+  if (turnOn) {
     renderHand();
     renderOpponents();
   }
@@ -404,6 +434,7 @@ function renderBoard() {
     }
     el.appendChild(r);
   });
+  layout();
 }
 
 function renderPrompt() {
@@ -508,7 +539,7 @@ function renderOpponents() {
       const box = document.createElement("label");
       box.className = "opp";
       box.dataset.p = p;
-      box.innerHTML = `${avatar(p)}<span class="who">${esc(nameOf(p))}</span><input inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" aria-label="Carte révélée par ${esc(nameOf(p))}"><span class="peek"><span class="ph"></span></span><span class="why"></span>`;
+      box.innerHTML = `${avatar(p)}<span class="txt"><span class="who">${esc(nameOf(p))}</span><input inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" aria-label="Carte révélée par ${esc(nameOf(p))}"></span><span class="peek"><span class="ph"></span></span><span class="why"></span>`;
       const inp = box.querySelector("input");
       if (oppPrefill?.[p] !== undefined) inp.value = oppPrefill[p];
       inp.addEventListener("input", validateOpps);
@@ -553,6 +584,7 @@ function validateOpps() {
     b.classList.toggle("bad", !!why);
     b.classList.toggle("ok", why === "");
     b.querySelector(".why").textContent = why || "";
+    b.title = why || "";
     const peek = b.querySelector(".peek");
     const shown = peek.firstElementChild?.dataset.card;
     if (c !== undefined && c >= 1 && c <= 104) {
@@ -589,7 +621,7 @@ function prefetchSuggestion() {
     .finally(() => {
       if (sugKey() !== key || !$("screen-play").offsetParent) return;
       renderAdvisor();
-      if (!$("turn-panel").hidden) renderHand();
+      if (!$("turn-panel").classList.contains("ghosted")) renderHand();
       if (waitingChoice()) {
         renderBoard();
         renderPrompt();
@@ -713,7 +745,7 @@ function cardAdvice(s) {
   } else {
     foot = "Conseil d'une règle heuristique simple.";
   }
-  return `<div class="adv-main"><span data-big="${s.best}"></span><div><p class="adv-say">Joue le <b>${s.best}</b></p><dl class="kpis">${kpis}</dl>${verdict}</div></div>${list}<p class="adv-foot">${foot}</p>`;
+  return `<div class="adv-main"><span data-big="${s.best}"></span><div><p class="adv-say">Joue le <b>${s.best}</b></p>${verdict}</div></div>${kpis ? `<dl class="kpis">${kpis}</dl>` : ""}${list}<p class="adv-foot">${foot}</p>`;
 }
 
 // --- Scores et journal -------------------------------------------------------------------------
@@ -886,7 +918,7 @@ async function animateTurn(before, plays, base, rp) {
   render();
   const nodes = buildStrip(plays, false);
   anim.nodes = nodes;
-  document.querySelector("#table").scrollIntoView({ behavior: motion.matches ? "auto" : "smooth", block: "nearest" });
+  if (narrow()) $("table").scrollIntoView({ behavior: motion.matches ? "auto" : "smooth", block: "nearest" });
   await wait(260);
   await Promise.all(plays.map(({ c }, i) => wait(i * 90).then(() => flip(nodes.get(c), c))));
   await wait(380);
@@ -916,7 +948,7 @@ async function runQueue() {
       busy = false;
       render();
       if (needsSuggestion()) prefetchSuggestion();
-      $("table").scrollIntoView({ behavior: motion.matches ? "auto" : "smooth", block: "nearest" });
+      if (narrow()) $("table").scrollIntoView({ behavior: motion.matches ? "auto" : "smooth", block: "nearest" });
       return;
     }
     if (anim.rows[r].length >= ROW_LIMIT) await takeRow(p, r, c, item);
@@ -1159,6 +1191,8 @@ async function init() {
     b.addEventListener("click", () => document.querySelectorAll("#mode button").forEach((x) => x.setAttribute("aria-checked", x === b)))
   );
   $("start").addEventListener("click", startGame);
+  new ResizeObserver(() => layout()).observe($("col-main"));
+  addEventListener("resize", layout);
 
   // Donne
   document.querySelectorAll(".tray").forEach((t) => {
