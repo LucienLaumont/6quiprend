@@ -29,7 +29,7 @@ y compris les échecs.
 
 | Métrique | Sain | Alerte → action |
 |---|---|---|
-| Victoires en validation (par mode) | monte puis plateau | baisse sur 3 évaluations de suite → arrêter, garder `best-<mode>.pt` |
+| Victoires en validation (par mode) | monte puis plateau | baisse sur 3 évaluations de suite, ou aucun nouveau meilleur pendant 8 évaluations → arrêter, garder `best-<mode>.pt` |
 | KL | 0,003 à 0,03 | > 0,03 : baisser `--lr` ; < 0,002 : politique figée |
 | Entropie | baisse lentement | < 0,15 : exploration trop faible, monter `--ent-coef` |
 | Erreur de la valeur | baisse puis stable | constante dès le début : avantages bruités, baisser `--lam` |

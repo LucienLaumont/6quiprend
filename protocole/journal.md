@@ -37,15 +37,29 @@ au nouvel objectif.
 Diagnostic : erreur de la valeur constante (~0,95), la valeur n'apprend pas ; les avantages sur
 une partie entière sont du bruit. Décision : baisser `lam`.
 
-### `victoire-v3` (lam 0,8, 256 parties/itération, lr 2e-4) — en cours
+### `victoire-v3` (lam 0,8, 256 parties/itération, lr 2e-4) — arrêté à l'itération 140
 
-| Itération | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 |
+| Itération | 0 | 20 | 40 | 60 | 80 | 100 | 120 | 140 |
 |---|---|---|---|---|---|---|---|---|
-| Réduit | 53 % | 53 % | 50 % | 50 % | **55 %** | 50 % | 48 % | 53 % |
-| Complet | 31 % | 31 % | 38 % | 39 % | **43 %** | 43 % | 45 % | 43 % |
+| Réduit | 53 % | 50 % | **55 %** | 48 % | 48 % | 51 % | 47 % | 47 % |
+| Complet | 31 % | 38 % | **43 %** | 45 % | 38 % | 42 % | 38 % | 36 % |
 
-Erreur de la valeur 0,95 → 0,30 ; variance expliquée 0 → 0,07. Le mode complet gagne nettement
-(+12 points, au-delà de l'IC) ; le mode réduit oscille dans l'IC. À confirmer sur le test.
+Erreur de la valeur 0,95 → 0,30 ; variance expliquée 0 → 0,07 : le correctif `lam` fonctionne.
+Aucun nouveau meilleur pendant 10 évaluations après l'itération 40 → arrêt (règle ajoutée au protocole).
+Candidat retenu sur la validation : `victoire-v3/best.pt` (itération 40). Attention : choisir le
+maximum de 14 évaluations bruitées surestime le niveau ; seul le test dira le vrai niveau.
+
+Piste : après le pic, le modèle se dégrade lentement face à `counting` alors que la perte
+d'entraînement reste saine ; il sur-apprend probablement le pool (lui-même et ses copies).
+→ Étape 1 (validation mixte) et étape 3 (ligue) visent ce problème.
+
+## Test final n° 1 — modèle `victoire-v3` (hypothèses écrites avant le test)
+
+Donnes de test (graine 1 000 000), 200 donnes par configuration, 4 joueurs.
+
+- H1 : `victoire-v3` bat nettement le hasard contre `counting`, `smallest_gap` et `random`, dans les deux modes.
+- H2 : en comparaison appariée contre `cards-v2`, `victoire-v3` gagne plus souvent en mode complet (p < 0,05).
+- H3 : en mode réduit, pas de différence significative attendue (la validation montrait +2 points).
 
 ## Étape 5 — garde-fou du conseiller (en cours)
 
