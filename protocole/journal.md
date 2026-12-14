@@ -107,3 +107,15 @@ environ +5 points (mesures non appariées).
 
 - H4 : le conseiller gagne plus souvent que le réseau seul en mode réduit (p < 0,05).
 - H5 : idem en mode complet (p < 0,05).
+
+**Résultats** (`reports/final-2-conseiller.json`) :
+
+| Mode | Conseiller | Réseau seul | Différence appariée |
+|---|---|---|---|
+| réduit | 61,4 % ± 3,4 | 53,1 % ± 3,4 | **+8,3 ± 4,8 (p = 0,0006)** ; écart de score −3,5 (p = 0,00003) |
+| complet | — | — | test annulé à la demande (à refaire) |
+
+- H4 **confirmée**.
+- H5 non testée.
+
+Synthèse : [rapport-2026-12-14.md](rapport-2026-12-14.md).

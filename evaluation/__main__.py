@@ -40,6 +40,25 @@ def main() -> None:
 
     start = time.perf_counter()
     results = []
+    name = args.name or re.sub(r"[^\w.-]+", "_", args.candidate.replace("checkpoints/", "").replace("/best.pt", ""))
+    out = Path("reports") / f"{name}.json"
+    out.parent.mkdir(exist_ok=True)
+    created = time.strftime("%Y-%m-%d %H:%M:%S")
+
+    def save(results: list) -> float:
+        report = {
+            "name": name,
+            "candidate": args.candidate,
+            "baseline": args.baseline,
+            "created": created,
+            "seconds": round(time.perf_counter() - start, 1),
+            "deals": args.deals,
+            "seed": args.seed,
+            "target": args.target,
+            "results": results,
+        }
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        return report["seconds"]
     for opponent in args.opponents:
         for n in args.players:
             for mode in args.modes:
@@ -58,23 +77,9 @@ def main() -> None:
                     entry["comparison"] = c.to_dict()
                 print()
                 results.append(entry)
+                seconds = save(results)  # après chaque configuration : une interruption ne perd rien
 
-    name = args.name or re.sub(r"[^\w.-]+", "_", args.candidate.replace("checkpoints/", "").replace("/best.pt", ""))
-    out = Path("reports") / f"{name}.json"
-    out.parent.mkdir(exist_ok=True)
-    report = {
-        "name": name,
-        "candidate": args.candidate,
-        "baseline": args.baseline,
-        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "seconds": round(time.perf_counter() - start, 1),
-        "deals": args.deals,
-        "seed": args.seed,
-        "target": args.target,
-        "results": results,
-    }
-    out.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Rapport : {out} ({report['seconds']} s)")
+    print(f"Rapport : {out} ({seconds} s)")
 
 
 if __name__ == "__main__":

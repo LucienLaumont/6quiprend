@@ -1,0 +1,86 @@
+{
+  "name": "final-2-conseiller",
+  "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+  "baseline": "rl:checkpoints/cards-v2/best.pt",
+  "created": "2026-12-14 19:44:19",
+  "seconds": 2700.0,
+  "deals": 200,
+  "seed": 1000000,
+  "target": 66,
+  "results": [
+    {
+      "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "reduced",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "chance_win_rate": 0.25,
+      "win_rate": {
+        "mean": 0.614,
+        "ci95": 0.034
+      },
+      "rank": {
+        "mean": 1.544,
+        "ci95": 0.055
+      },
+      "score_gap": {
+        "mean": -21.363,
+        "ci95": 1.143
+      },
+      "heads_per_round": {
+        "mean": 8.186,
+        "ci95": 0.215
+      },
+      "p_value": 6.6e-100,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "reduced",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "chance_win_rate": 0.25,
+        "win_rate": {
+          "mean": 0.531,
+          "ci95": 0.034
+        },
+        "rank": {
+          "mean": 1.686,
+          "ci95": 0.059
+        },
+        "score_gap": {
+          "mean": -17.848,
+          "ci95": 1.168
+        },
+        "heads_per_round": {
+          "mean": 8.698,
+          "ci95": 0.22
+        },
+        "p_value": 4.8e-59
+      },
+      "comparison": {
+        "a": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.083,
+          "ci95": 0.048
+        },
+        "score_gap_diff": {
+          "mean": -3.515,
+          "ci95": 1.652
+        },
+        "heads_diff": {
+          "mean": -0.512,
+          "ci95": 0.309
+        },
+        "p_value_win": 0.00062,
+        "p_value_score": 3e-05
+      }
+    }
+  ],
+  "note": "Mode complet annul\u00e9 en cours d'ex\u00e9cution ; valeurs du mode r\u00e9duit reprises du journal d'ex\u00e9cution (arrondies \u00e0 l'affichage)."
+}
