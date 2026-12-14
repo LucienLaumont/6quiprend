@@ -2,6 +2,7 @@
 
 Exemple :
     python -m arena counting smallest_gap random random --games 500 --mode reduced
+    python -m arena rl:checkpoints/run1/best.pt counting counting counting --games 500
 """
 
 from __future__ import annotations
@@ -17,7 +18,11 @@ from .tournament import format_stats, run_tournament
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Tournoi entre joueurs")
-    parser.add_argument("agents", nargs="+", choices=AGENT_NAMES, help="un joueur par siège")
+    parser.add_argument(
+        "agents",
+        nargs="+",
+        help=f"un joueur par siège : {', '.join(AGENT_NAMES)} ou rl:chemin/vers/modele.pt",
+    )
     parser.add_argument("--games", type=int, default=200, help="nombre de parties")
     parser.add_argument("--mode", choices=[m.value for m in DeckMode], default="reduced")
     parser.add_argument("--target", type=int, default=66, help="score de fin de partie")
