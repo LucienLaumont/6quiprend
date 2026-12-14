@@ -38,8 +38,10 @@ SEARCH_PARAMS = "samples=32&top_k=5&horizon=3"
 
 
 def available_agents() -> list[str]:
-    models = sorted(ROOT.glob("checkpoints/*/best.pt"), key=lambda p: p.stat().st_mtime, reverse=True)
-    paths = [p.relative_to(ROOT).as_posix() for p in models]
+    recent = lambda p: p.stat().st_mtime  # noqa: E731
+    models = sorted(ROOT.glob("checkpoints/*/best.pt"), key=recent, reverse=True)
+    per_mode = sorted(ROOT.glob("checkpoints/*/best-*.pt"), key=recent, reverse=True)  # un modèle par mode
+    paths = [p.relative_to(ROOT).as_posix() for p in models + per_mode]
     return [f"search:{p}?{SEARCH_PARAMS}" for p in paths] + [f"rl:{p}" for p in paths] + list(AGENT_NAMES)
 
 

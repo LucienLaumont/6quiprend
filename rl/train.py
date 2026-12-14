@@ -6,7 +6,8 @@ Exemples :
     python -m rl.train --run manche --episode round --reward absolute --win-bonus 0   # ancien objectif
 
 Suivi en direct : python -m server puis http://127.0.0.1:8000/training
-Fichiers : checkpoints/<run>/metrics.jsonl, run.json, last.pt et best.pt (meilleure évaluation).
+Fichiers : checkpoints/<run>/metrics.jsonl, run.json, last.pt, best.pt (meilleure évaluation moyenne)
+et, en objectif victoire, best-<mode>.pt (meilleur modèle pour chaque mode de jeu).
 
 Évaluation pendant l'entraînement :
     episode=game  : taux de victoire en parties complètes contre 3 counting (format duplicate,
@@ -145,6 +146,17 @@ def main() -> None:
     _write_json(out / "run.json", run_info)
 
     best = None  # meilleure valeur de sélection (victoires : max ; têtes : min)
+    best_modes: dict[str, dict] = {}  # mode -> {"win", "iteration"} : un modèle par mode
+
+    def keep_best_per_mode(details: dict, it: int) -> list[str]:
+        improved = []
+        for mode, d in details.items():
+            if mode not in best_modes or d["win"] > best_modes[mode]["win"]:
+                best_modes[mode] = {"win": d["win"], "iteration": it}
+                save_model(model, out / f"best-{mode}.pt", iteration=it, args=vars(args), eval_score=d["win"], mode=mode)
+                improved.append(mode)
+        run_info["best_modes"] = best_modes
+        return improved
     total_samples = 0
     start = time.perf_counter()
     print(f"Entraînement '{args.run}' sur {device} ({args.episode}, récompense {args.reward}), sorties dans {out}")
@@ -160,6 +172,7 @@ def main() -> None:
             f"{m} {d['win']:.0%}±{d['win_ci95']:.0%}" for m, d in details.items()), flush=True)
         best = score
         save_model(model, out / "best.pt", iteration=0, args=vars(args), eval_score=score)
+        keep_best_per_mode(details, 0)
 
     try:
         for it in range(1, args.iterations + 1):
@@ -209,6 +222,10 @@ def main() -> None:
                         f"{m} {d['win']:.0%}±{d['win_ci95']:.0%}" for m, d in details.items()
                     )
                     improved = best is None or score > best
+                    modes_improved = keep_best_per_mode(details, it)
+                    if modes_improved:
+                        row["best_modes"] = modes_improved
+                        line += "  ★" + ",".join(modes_improved)
                 else:
                     results = evaluate(model, "counting", args.players[0], n_rounds=args.eval_rounds)
                     score = sum(r.gap for r in results) / len(results)
