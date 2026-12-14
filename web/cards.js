@@ -27,6 +27,14 @@ export function slotEl(danger) {
   return d;
 }
 
+/** Dos de carte (carte posée face cachée avant la révélation). */
+export function cardBackEl({ small = false } = {}) {
+  const d = document.createElement("div");
+  d.className = `card back${small ? " small" : ""}`;
+  d.setAttribute("aria-hidden", "true");
+  return d;
+}
+
 /** Lit une liste de cartes saisie au clavier : « 3 17, 25;40 » -> [3, 17, 25, 40]. */
 export function parseCards(text) {
   return (text.match(/\d+/g) || []).map(Number);

@@ -2,137 +2,214 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Assistant de partie</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Souffleur · assistant de table</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='3' width='18' height='25' rx='4' fill='%23e0503a' transform='rotate(-10 15 15)'/%3E%3Crect x='9' y='5' width='18' height='25' rx='4' fill='%23fffaf0' stroke='%231f2230' stroke-width='1.5'/%3E%3Cpath d='M18 12l3 3-3 3-3-3z' fill='%231f2230'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/cards.css">
-  <style>
-    main { max-width: 1100px; }
-    .stack { display: flex; flex-direction: column; gap: 12px; }
-    .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
-    .form label, .field { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12.5px; }
-    .field input { font-size: 15px; letter-spacing: .3px; }
-    .preview { display: flex; flex-wrap: wrap; gap: 4px; min-height: 30px; margin-top: 6px; }
-    .error { color: var(--critical); font-weight: 600; min-height: 20px; }
-    .board { display: flex; flex-direction: column; gap: 4px; }
-    .board .card { --card-w: 50px; --card-h: 70px; }
-    .board .card .num { font-size: 21px; margin-top: 8px; }
-    .board .card .band { height: 17px; }
-    .row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 12px; border: 1.5px solid transparent; }
-    .row .label { width: 16px; color: var(--text-secondary); font-weight: 650; }
-    .row .total { margin-left: 8px; color: var(--text-secondary); font-size: 13px; }
-    .row.choosable { border-color: var(--accent); cursor: pointer; }
-    .row.choosable:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-    .row.suggested { border-color: var(--good); border-style: solid; background: color-mix(in srgb, var(--good) 10%, transparent); }
-    .hand { display: flex; flex-wrap: wrap; gap: 8px; }
-    .hand .opt { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
-    .hand .opt.selected .card { transform: translateY(-6px); box-shadow: 0 0 0 3px var(--accent), 0 6px 14px rgba(0,0,0,.3); }
-    .hand .opt.best .card { box-shadow: 0 0 0 3px var(--good); }
-    .hand .opt.best.selected .card { box-shadow: 0 0 0 3px var(--good), 0 0 0 6px var(--accent); }
-    .hint { font-size: 11.5px; color: var(--text-secondary); text-align: center; font-variant-numeric: tabular-nums; min-height: 16px; }
-    .opt.best .hint { color: var(--good-text); font-weight: 650; }
-    .advice { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 15px; }
-    .advice b { font-size: 22px; }
-    .others { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 8px 0 12px; }
-    .others input { width: 100%; font-size: 16px; }
-    .split { display: grid; grid-template-columns: 1fr 260px; gap: 12px; align-items: start; }
-    @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
-    .scores div { display: flex; justify-content: space-between; padding: 4px 0; font-variant-numeric: tabular-nums; }
-    .log { font-size: 12.5px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 3px; max-height: 240px; overflow-y: auto; }
-    .spinner { color: var(--text-secondary); }
-    details summary { cursor: pointer; color: var(--text-secondary); }
-    .muted-small { color: var(--text-secondary); font-size: 12.5px; }
-  </style>
+  <link rel="stylesheet" href="/static/assistant.css">
+  <script>
+    // Thème appliqué avant le rendu (évite le flash).
+    try { const t = localStorage.getItem("souffleur:theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
 </head>
 <body>
-  <header class="top">
-    <h1>Assistant de partie</h1>
-    <nav><a href="/">Jouer</a><a href="/assistant" class="active">Assistant</a><a href="/training">Entraînement</a><a href="/evaluation">Évaluation</a></nav>
+  <header class="bar">
+    <a class="brand" href="/assistant" aria-label="Souffleur, accueil de l'assistant">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="7" y="5" width="20" height="28" rx="5" class="logo-back" transform="rotate(-12 17 19)"/>
+        <rect x="12" y="7" width="20" height="28" rx="5" class="logo-front"/>
+        <rect x="12" y="7" width="20" height="7" rx="3" class="logo-band"/>
+        <path d="M22 19l4 4-4 4-4-4z" class="logo-pip"/>
+      </svg>
+      <span class="brand-text"><b>Souffleur</b><small>assistant de table</small></span>
+    </a>
+    <ol class="steps" id="steps" aria-label="Étapes">
+      <li data-step="setup"><span>1</span>Partie</li>
+      <li data-step="deal"><span>2</span>Donne</li>
+      <li data-step="play"><span>3</span>Jeu</li>
+    </ol>
+    <nav class="links" aria-label="Pages">
+      <a href="/">Jouer</a><a href="/assistant" class="active" aria-current="page">Assistant</a><a href="/training">Entraînement</a><a href="/evaluation">Évaluation</a>
+    </nav>
+    <button class="icon-btn" id="theme" type="button" title="Thème : automatique" aria-label="Changer de thème"></button>
   </header>
-  <main class="stack">
-    <!-- 1. Configuration -->
-    <section class="panel" id="setup">
-      <h2>Ta partie</h2>
-      <p class="sub">Pour une vraie partie autour d'une table : tu saisis ce que tu vois, le conseiller te suggère la carte à jouer.</p>
-      <div class="form">
-        <label>Joueurs (toi compris) <input id="players" type="number" min="2" max="10" value="4"></label>
-        <label>Mode
-          <select id="mode">
-            <option value="reduced">Réduit (10n+4 cartes)</option>
-            <option value="full">Complet (104 cartes)</option>
-          </select>
-        </label>
-        <label>Score de fin <input id="target" type="number" min="1" value="66"></label>
-        <label>Conseiller <select id="advisor"></select></label>
-        <button class="primary" id="start">Commencer</button>
+
+  <main>
+    <!-- 1. Configuration ------------------------------------------------------------ -->
+    <section class="screen" id="screen-setup" hidden>
+      <div class="hero">
+        <p class="eyebrow">Nouvelle partie</p>
+        <h1>Prépare la table</h1>
+        <p class="lede">Tu joues une vraie partie avec de vraies cartes. Tu saisis ce que tu vois, le Souffleur simule la suite et te glisse la carte à jouer.</p>
+      </div>
+
+      <div class="sheet setup">
+        <div class="field">
+          <span class="label">Joueurs <em>toi compris</em></span>
+          <div class="stepper">
+            <button type="button" data-step="-1" data-target="players" aria-label="Un joueur de moins">−</button>
+            <input id="players" type="number" min="2" max="10" value="4" inputmode="numeric" aria-label="Nombre de joueurs">
+            <button type="button" data-step="1" data-target="players" aria-label="Un joueur de plus">+</button>
+          </div>
+          <div class="seats" id="seats" aria-hidden="true"></div>
+        </div>
+
+        <div class="field">
+          <span class="label">Paquet</span>
+          <div class="segmented" id="mode" role="radiogroup" aria-label="Paquet">
+            <button type="button" role="radio" data-value="reduced" aria-checked="true"><b>Réduit</b><small id="mode-reduced">cartes 1 à 44</small></button>
+            <button type="button" role="radio" data-value="full" aria-checked="false"><b>Complet</b><small>cartes 1 à 104</small></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Fin de partie</span>
+          <div class="stepper">
+            <button type="button" data-step="-1" data-target="target" aria-label="Moins">−</button>
+            <input id="target" type="number" min="1" value="66" inputmode="numeric" aria-label="Score de fin">
+            <button type="button" data-step="1" data-target="target" aria-label="Plus">+</button>
+          </div>
+          <small class="help">La partie s'arrête dès qu'un joueur atteint ce total de têtes.</small>
+        </div>
+
+        <div class="field">
+          <span class="label">Conseiller</span>
+          <div class="select"><select id="advisor" aria-label="Conseiller"></select></div>
+          <small class="help" id="advisor-help"></small>
+        </div>
+
+        <div class="field wide">
+          <span class="label">Autour de la table</span>
+          <div class="names" id="names"></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary big" id="start" type="button">Distribuer <span aria-hidden="true">→</span></button>
+        <button class="btn ghost" id="resume" type="button" hidden>Reprendre la partie en cours</button>
       </div>
     </section>
 
-    <!-- 2. Début de manche -->
-    <section class="panel" id="round-setup" style="display:none">
-      <h2 id="round-setup-title">Début de manche</h2>
-      <p class="sub">Tape les numéros séparés par des espaces (ex. <code>3 17 25 40</code>).</p>
-      <div class="stack">
-        <div class="field">Ta main (10 cartes)
-          <input id="in-hand" autocomplete="off" placeholder="ex. 4 12 19 27 33 38 41 52 60 77">
-          <div class="preview" id="pv-hand"></div>
-        </div>
-        <div class="field">Les 4 cartes du plateau
-          <input id="in-rows" autocomplete="off" placeholder="ex. 8 23 45 61">
-          <div class="preview" id="pv-rows"></div>
-        </div>
-        <div class="field" id="scores-field">Scores avant la manche (toi d'abord, puis les autres dans l'ordre)
-          <input id="in-scores" autocomplete="off" placeholder="0 0 0 0">
-        </div>
-        <details>
-          <summary>Je rejoins une manche déjà commencée</summary>
-          <div class="form" style="margin-top:8px">
-            <label>Tour en cours (1-10) <input id="in-turn" type="number" min="1" max="10" value="1"></label>
-            <div class="field" style="grid-column: span 3">Cartes déjà jouées cette manche (hors plateau actuel)
-              <input id="in-played" autocomplete="off" placeholder="optionnel : améliore le comptage des cartes">
+    <!-- 2. Donne --------------------------------------------------------------------- -->
+    <section class="screen" id="screen-deal" hidden>
+      <div class="hero compact">
+        <p class="eyebrow" id="deal-eyebrow">Manche 1</p>
+        <h1 id="deal-title">La donne</h1>
+        <p class="lede">Touche tes cartes puis celles du plateau, ou tape leurs numéros.</p>
+      </div>
+
+      <div class="deal">
+        <div class="sheet deal-main">
+          <div class="trays">
+            <div class="tray active" data-tray="hand" tabindex="0" role="button" aria-pressed="true">
+              <div class="tray-head"><b>Ma main</b><span class="count" id="count-hand">0 / 10</span></div>
+              <div class="tray-cards" id="tray-hand"></div>
+              <input class="quick" id="quick-hand" autocomplete="off" inputmode="numeric" placeholder="ex. 4 12 19 27 33…" aria-label="Saisie rapide de ma main">
+            </div>
+            <div class="tray" data-tray="rows" tabindex="0" role="button" aria-pressed="false">
+              <div class="tray-head"><b>Plateau</b><span class="count" id="count-rows">0 / 4</span></div>
+              <div class="tray-cards" id="tray-rows"></div>
+              <input class="quick" id="quick-rows" autocomplete="off" inputmode="numeric" placeholder="ex. 8 23 45 61" aria-label="Saisie rapide du plateau">
             </div>
           </div>
-          <p class="muted-small">Dans ce cas, saisis le plateau tel qu'il est (une carte par rangée suffit : la dernière) et ta main actuelle.</p>
-        </details>
-        <div class="error" id="round-error"></div>
-        <div><button class="primary" id="start-round">Valider la manche</button></div>
+          <div class="picker-head">
+            <span>Toucher une carte l'ajoute à <b id="picker-target">ma main</b> ; la retoucher l'enlève.</span>
+            <span class="legend"><i data-pen="1"></i>1 <i data-pen="2"></i>2 <i data-pen="3"></i>3 <i data-pen="5"></i>5 <i data-pen="7"></i>7 têtes</span>
+          </div>
+          <div class="picker" id="picker"></div>
+        </div>
+
+        <aside class="sheet deal-side">
+          <h2>Scores avant la donne</h2>
+          <div class="score-inputs" id="score-inputs"></div>
+          <details id="join">
+            <summary>Je rejoins une manche déjà commencée</summary>
+            <label class="mini-field">Tour en cours
+              <input id="in-turn" type="number" min="1" max="10" value="1" inputmode="numeric">
+            </label>
+            <label class="mini-field">Cartes déjà jouées (hors plateau)
+              <input id="in-played" autocomplete="off" inputmode="numeric" placeholder="optionnel">
+            </label>
+            <p class="help">Saisis alors ta main actuelle et la dernière carte de chaque rangée.</p>
+          </details>
+          <p class="error" id="deal-error" role="alert"></p>
+          <button class="btn primary big full" id="start-round" type="button">Commencer la manche</button>
+          <button class="btn ghost full" id="back-to-play" type="button" hidden>Retour au jeu sans changer</button>
+        </aside>
       </div>
     </section>
 
-    <!-- 3. Jeu -->
-    <div class="split" id="play" style="display:none">
-      <div class="stack">
-        <section class="panel">
-          <div class="advice" id="advice"></div>
-        </section>
-        <section class="panel">
-          <h2>Plateau</h2>
-          <p class="sub" id="board-sub"></p>
-          <div class="board" id="board"></div>
-        </section>
-        <section class="panel" id="turn-panel">
-          <h2>Ta main</h2>
-          <p class="sub">Clique la carte que tu joues (la carte conseillée est entourée en vert).</p>
-          <div class="hand" id="hand"></div>
-          <h2 style="margin-top:16px">Cartes révélées par les adversaires</h2>
-          <div class="others" id="others"></div>
-          <div class="error" id="turn-error"></div>
-          <button class="primary" id="submit-turn">Valider le tour</button>
-        </section>
-        <section class="panel" id="round-end" style="display:none">
-          <h2 id="round-end-title">Fin de manche</h2>
-          <p class="sub">Les scores sont reportés automatiquement sur la manche suivante.</p>
-          <button class="primary" id="next-round">Saisir la manche suivante</button>
-        </section>
+    <!-- 3. Jeu ----------------------------------------------------------------------- -->
+    <section class="screen" id="screen-play" hidden>
+      <div class="play">
+        <div class="col-main">
+          <section class="table" id="table" aria-label="Plateau">
+            <div class="table-head">
+              <div class="table-title"><span id="table-round">Manche 1</span><span class="dot-sep">·</span><span id="table-turn">Tour 1 / 10</span></div>
+              <div class="turn-pips" id="turn-pips" aria-hidden="true"></div>
+              <span class="unseen" id="unseen"></span>
+            </div>
+            <div class="prompt" id="prompt" hidden></div>
+            <div class="board" id="board"></div>
+            <div class="strip-wrap">
+              <span class="strip-label" id="strip-label">Cartes du tour</span>
+              <div class="strip" id="strip"></div>
+            </div>
+          </section>
+
+          <section class="sheet turn" id="turn-panel">
+            <div class="sec-head">
+              <h2>Ta main</h2>
+              <span class="sec-note" id="hand-note">Touche la carte que tu poses.</span>
+            </div>
+            <div class="hand" id="hand"></div>
+            <div class="sec-head">
+              <h2>Ce que les autres révèlent</h2>
+              <span class="sec-note">Entrée passe au suivant.</span>
+            </div>
+            <div class="opponents" id="opponents"></div>
+            <div class="turn-foot">
+              <p class="error" id="turn-error" role="alert"></p>
+              <button class="btn ghost" id="undo" type="button" title="Revenir sur la dernière saisie">↶ Corriger</button>
+              <button class="btn primary big" id="submit-turn" type="button">Révéler le tour</button>
+            </div>
+          </section>
+
+          <section class="sheet banner" id="round-banner" hidden>
+            <div>
+              <p class="eyebrow" id="banner-eyebrow">Manche terminée</p>
+              <h2 id="banner-title"></h2>
+            </div>
+            <div class="banner-actions">
+              <button class="btn ghost" id="undo-2" type="button">↶ Corriger</button>
+              <button class="btn ghost" id="show-summary" type="button">Bilan</button>
+              <button class="btn primary" id="next-round" type="button">Donne suivante →</button>
+            </div>
+          </section>
+        </div>
+
+        <aside class="col-side">
+          <section class="sheet advisor" id="advisor-panel" aria-live="polite"></section>
+          <section class="sheet">
+            <div class="sec-head"><h2>Scores</h2><span class="sec-note" id="score-note">fin à 66</span></div>
+            <div class="scores" id="scores"></div>
+          </section>
+          <section class="sheet">
+            <div class="sec-head"><h2>Journal</h2><button class="link-btn" id="redeal" type="button" title="Ressaisir la main et le plateau de cette manche">Refaire la donne</button></div>
+            <ol class="journal" id="journal"></ol>
+          </section>
+        </aside>
       </div>
-      <aside class="panel">
-        <h2 id="score-title">Scores</h2>
-        <div class="scores" id="scores"></div>
-        <h2 style="margin-top:14px">Journal</h2>
-        <div class="log" id="log"></div>
-      </aside>
-    </div>
+    </section>
   </main>
+
+  <dialog class="summary" id="summary">
+    <form method="dialog" class="summary-inner" id="summary-body"></form>
+  </dialog>
+  <div class="fx" id="fx" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+
   <script type="module" src="/static/assistant.js"></script>
 </body>
 </html>
