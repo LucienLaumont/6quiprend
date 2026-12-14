@@ -61,6 +61,31 @@ Donnes de test (graine 1 000 000), 200 donnes par configuration, 4 joueurs.
 - H2 : en comparaison appariée contre `cards-v2`, `victoire-v3` gagne plus souvent en mode complet (p < 0,05).
 - H3 : en mode réduit, pas de différence significative attendue (la validation montrait +2 points).
 
+**Résultats** (`reports/final-1-victoire-v3.json`, 200 donnes de test par ligne) :
+
+| Adversaires | Mode | `victoire-v3` | `cards-v2` | Différence appariée |
+|---|---|---|---|---|
+| counting ×3 | réduit | 52,4 % ± 3,2 | 53,1 % ± 3,4 | −0,8 ± 4,2 (p = 0,73) |
+| counting ×3 | complet | 40,7 % ± 3,2 | 41,6 % ± 3,5 | −0,9 ± 4,5 (p = 0,70) |
+| smallest_gap ×3 | réduit | 61,2 % ± 3,4 | 60,1 % ± 3,4 | +1,0 ± 4,4 (p = 0,65) |
+| smallest_gap ×3 | complet | 49,1 % ± 3,2 | 47,2 % ± 3,5 | +1,9 ± 4,3 (p = 0,40) |
+| random ×3 | réduit | 93,9 % ± 1,5 | 92,9 % ± 1,6 | +0,9 ± 2,2 (p = 0,41) |
+| random ×3 | complet | 91,2 % ± 2,0 | 87,6 % ± 2,2 | +3,6 ± 2,8 (p = 0,014 ; 0,084 après Holm) |
+
+- H1 **confirmée** : très loin au-dessus du hasard partout (p < 10⁻²¹).
+- H2 **rejetée** : aucun gain en mode complet contre `counting` (−0,9 point).
+- H3 confirmée : pas de différence en mode réduit.
+
+**Leçon** : le « +12 points » de la validation était du bruit. Avec 80 donnes (IC ± 6 points), prendre
+le maximum de 14 évaluations sélectionne surtout un tirage chanceux. Le réseau plafonne vers
+53 % (réduit) et 41 % (complet) contre `counting`, que l'objectif soit la manche ou la partie.
+
+**Décisions** :
+1. Validation : 200 donnes par mode minimum, et confirmer le meilleur candidat sur un second jeu
+   de validation (graine 6 000 000) avant tout test.
+2. Le réseau seul semble avoir atteint son plafond avec cette méthode : le levier le plus
+   prometteur est le conseiller qui simule (+5 points en validation, à démontrer sur le test).
+
 ## Étape 5 — garde-fou du conseiller (en cours)
 
 Hypothèse : avec `margin=1`, le conseiller (32/5/3) gagne au moins autant qu'avec `margin=0`.

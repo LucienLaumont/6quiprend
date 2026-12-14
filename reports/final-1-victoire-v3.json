@@ -1,0 +1,450 @@
+{
+  "name": "final-1-victoire-v3",
+  "candidate": "rl:checkpoints/victoire-v3/best.pt",
+  "baseline": "rl:checkpoints/cards-v2/best.pt",
+  "created": "2026-12-14 18:48:07",
+  "seconds": 650.4,
+  "deals": 200,
+  "seed": 1000000,
+  "target": 66,
+  "results": [
+    {
+      "candidate": "rl:checkpoints/victoire-v3/best.pt",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "reduced",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.52375,
+        "ci95": 0.03237041017308661
+      },
+      "rank": {
+        "mean": 1.71125,
+        "ci95": 0.05977050319985452
+      },
+      "score_gap": {
+        "mean": -17.43,
+        "ci95": 1.1704131502070345
+      },
+      "heads_per_round": {
+        "mean": 8.854375,
+        "ci95": 0.21895148168966808
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 5.254846929128152e-62,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "reduced",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.53125,
+          "ci95": 0.03411084779342093
+        },
+        "rank": {
+          "mean": 1.685625,
+          "ci95": 0.059354928265663916
+        },
+        "score_gap": {
+          "mean": -17.8475,
+          "ci95": 1.1675660414967033
+        },
+        "heads_per_round": {
+          "mean": 8.698083333333333,
+          "ci95": 0.2198706183238718
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 4.7853388127808775e-59
+      },
+      "comparison": {
+        "a": "rl:checkpoints/victoire-v3/best.pt",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": -0.0075,
+          "ci95": 0.0419936678643759
+        },
+        "score_gap_diff": {
+          "mean": 0.41749999999999987,
+          "ci95": 1.3886760785909353
+        },
+        "heads_diff": {
+          "mean": 0.1562916666666667,
+          "ci95": 0.2623347232818209
+        },
+        "p_value_win": 0.7262990908303928,
+        "p_value_score": 0.5556826549072239
+      }
+    },
+    {
+      "candidate": "rl:checkpoints/victoire-v3/best.pt",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "full",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.406875,
+        "ci95": 0.03216510870438376
+      },
+      "rank": {
+        "mean": 1.978125,
+        "ci95": 0.06731901511351954
+      },
+      "score_gap": {
+        "mean": -11.334166666666667,
+        "ci95": 1.3381547037474262
+      },
+      "heads_per_round": {
+        "mean": 10.408666666666667,
+        "ci95": 0.28893260570315404
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 5.929437168061765e-22,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "full",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.415625,
+          "ci95": 0.03546296350812907
+        },
+        "rank": {
+          "mean": 1.9925,
+          "ci95": 0.0727708218488895
+        },
+        "score_gap": {
+          "mean": -11.120833333333334,
+          "ci95": 1.5106922429480485
+        },
+        "heads_per_round": {
+          "mean": 10.2738125,
+          "ci95": 0.30147609411522575
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 2.745305435504064e-20
+      },
+      "comparison": {
+        "a": "rl:checkpoints/victoire-v3/best.pt",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": -0.00875,
+          "ci95": 0.044702906918171144
+        },
+        "score_gap_diff": {
+          "mean": -0.2133333333333331,
+          "ci95": 1.7662699610917503
+        },
+        "heads_diff": {
+          "mean": 0.13485416666666658,
+          "ci95": 0.35316751271629643
+        },
+        "p_value_win": 0.7012423571322506,
+        "p_value_score": 0.8128643949266032
+      }
+    },
+    {
+      "candidate": "rl:checkpoints/victoire-v3/best.pt",
+      "opponent": "smallest_gap",
+      "n_players": 4,
+      "mode": "reduced",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.611875,
+        "ci95": 0.03400667606455825
+      },
+      "rank": {
+        "mean": 1.575625,
+        "ci95": 0.05796450891141672
+      },
+      "score_gap": {
+        "mean": -21.303333333333335,
+        "ci95": 1.2131924182441514
+      },
+      "heads_per_round": {
+        "mean": 8.288333333333334,
+        "ci95": 0.23165531131263173
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 6.592906377972086e-97,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "smallest_gap",
+        "n_players": 4,
+        "mode": "reduced",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.6014583333333333,
+          "ci95": 0.03440350275603375
+        },
+        "rank": {
+          "mean": 1.583125,
+          "ci95": 0.058646867968267805
+        },
+        "score_gap": {
+          "mean": -21.5275,
+          "ci95": 1.2337211654486335
+        },
+        "heads_per_round": {
+          "mean": 8.147479166666667,
+          "ci95": 0.2408789492914433
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 1.7389151663914886e-89
+      },
+      "comparison": {
+        "a": "rl:checkpoints/victoire-v3/best.pt",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.010416666666666666,
+          "ci95": 0.04447425642913688
+        },
+        "score_gap_diff": {
+          "mean": 0.22416666666666657,
+          "ci95": 1.541414372291812
+        },
+        "heads_diff": {
+          "mean": 0.14085416666666664,
+          "ci95": 0.3023814863147369
+        },
+        "p_value_win": 0.6461860019012449,
+        "p_value_score": 0.7756125456138916
+      }
+    },
+    {
+      "candidate": "rl:checkpoints/victoire-v3/best.pt",
+      "opponent": "smallest_gap",
+      "n_players": 4,
+      "mode": "full",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.49104166666666665,
+        "ci95": 0.0324085275411294
+      },
+      "rank": {
+        "mean": 1.78625,
+        "ci95": 0.060974586826754856
+      },
+      "score_gap": {
+        "mean": -15.83,
+        "ci95": 1.2379461872848372
+      },
+      "heads_per_round": {
+        "mean": 9.540104166666667,
+        "ci95": 0.24733809688655925
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 1.9471940182507052e-48,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "smallest_gap",
+        "n_players": 4,
+        "mode": "full",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.4725,
+          "ci95": 0.0351306456147127
+        },
+        "rank": {
+          "mean": 1.82875,
+          "ci95": 0.06468838437358226
+        },
+        "score_gap": {
+          "mean": -14.909166666666666,
+          "ci95": 1.2545065620522964
+        },
+        "heads_per_round": {
+          "mean": 9.63875,
+          "ci95": 0.25220745379022375
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 1.1016825824499648e-35
+      },
+      "comparison": {
+        "a": "rl:checkpoints/victoire-v3/best.pt",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.018541666666666668,
+          "ci95": 0.04299505525420472
+        },
+        "score_gap_diff": {
+          "mean": -0.9208333333333332,
+          "ci95": 1.4396030004328928
+        },
+        "heads_diff": {
+          "mean": -0.09864583333333332,
+          "ci95": 0.2901031062278944
+        },
+        "p_value_win": 0.3979700219632981,
+        "p_value_score": 0.2099502971597732
+      }
+    },
+    {
+      "candidate": "rl:checkpoints/victoire-v3/best.pt",
+      "opponent": "random",
+      "n_players": 4,
+      "mode": "reduced",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.93875,
+        "ci95": 0.015337656471252403
+      },
+      "rank": {
+        "mean": 1.06625,
+        "ci95": 0.01718513987907333
+      },
+      "score_gap": {
+        "mean": -40.5725,
+        "ci95": 0.7440361387173853
+      },
+      "heads_per_round": {
+        "mean": 4.683583333333333,
+        "ci95": 0.1527732722241884
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 0.0,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "random",
+        "n_players": 4,
+        "mode": "reduced",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.929375,
+          "ci95": 0.01643762297659254
+        },
+        "rank": {
+          "mean": 1.075625,
+          "ci95": 0.018206792919596947
+        },
+        "score_gap": {
+          "mean": -40.31791666666667,
+          "ci95": 0.8471429008166002
+        },
+        "heads_per_round": {
+          "mean": 4.766770833333333,
+          "ci95": 0.17034796491454465
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 0.0
+      },
+      "comparison": {
+        "a": "rl:checkpoints/victoire-v3/best.pt",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.009375,
+          "ci95": 0.022304847071644478
+        },
+        "score_gap_diff": {
+          "mean": -0.2545833333333334,
+          "ci95": 1.0277108416725442
+        },
+        "heads_diff": {
+          "mean": -0.08318750000000003,
+          "ci95": 0.21301175579046777
+        },
+        "p_value_win": 0.41004640531530356,
+        "p_value_score": 0.6273012045300793
+      }
+    },
+    {
+      "candidate": "rl:checkpoints/victoire-v3/best.pt",
+      "opponent": "random",
+      "n_players": 4,
+      "mode": "full",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.911875,
+        "ci95": 0.019862745028705796
+      },
+      "rank": {
+        "mean": 1.10375,
+        "ci95": 0.02493383480514885
+      },
+      "score_gap": {
+        "mean": -38.33708333333333,
+        "ci95": 0.9573043755207234
+      },
+      "heads_per_round": {
+        "mean": 5.263875,
+        "ci95": 0.2051464751153364
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 0.0,
+      "baseline": {
+        "candidate": "rl:checkpoints/cards-v2/best.pt",
+        "opponent": "random",
+        "n_players": 4,
+        "mode": "full",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.87625,
+          "ci95": 0.022240688582937714
+        },
+        "rank": {
+          "mean": 1.139375,
+          "ci95": 0.026349415179020234
+        },
+        "score_gap": {
+          "mean": -37.685,
+          "ci95": 0.9015324920712452
+        },
+        "heads_per_round": {
+          "mean": 5.389916666666666,
+          "ci95": 0.2042588869848351
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 0.0
+      },
+      "comparison": {
+        "a": "rl:checkpoints/victoire-v3/best.pt",
+        "b": "rl:checkpoints/cards-v2/best.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.035625,
+          "ci95": 0.028292517644215424
+        },
+        "score_gap_diff": {
+          "mean": -0.6520833333333333,
+          "ci95": 1.2398169177889444
+        },
+        "heads_diff": {
+          "mean": -0.12604166666666664,
+          "ci95": 0.2807575568026135
+        },
+        "p_value_win": 0.013588284449208645,
+        "p_value_score": 0.30260433351321214
+      }
+    }
+  ]
+}

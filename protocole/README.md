@@ -23,7 +23,8 @@ y compris les échecs.
 | **IC à 95 %** calculés par donne ; p-valeur contre le hasard (1/n). | Un pourcentage seul ne dit pas s'il est fiable. |
 | Comparer deux versions = **comparaison appariée** (`--baseline`) sur les mêmes donnes. | Bien plus précis que deux mesures séparées. |
 | Seuil : p < 0,05, et on **écrit l'hypothèse dans le journal avant** de lancer le test. Plusieurs tests le même jour : correction de Holm. | Évite de trouver « par hasard » ce qu'on cherche. |
-| Taille : 200 donnes par configuration au test final (100 minimum en validation). | ±5 points d'IC environ ; moins, on ne conclut rien. |
+| Taille : 200 donnes par configuration au test final et en validation. | ±5 points d'IC environ ; moins, on ne conclut rien. |
+| Le meilleur candidat de la validation est **reconfirmé** sur un second jeu de validation (graine 6 000 000) avant le test. | Choisir le maximum de nombreuses mesures bruitées surestime toujours (leçon de `victoire-v3`). |
 
 ## Métriques d'entraînement à surveiller (tableau de bord `/training`)
 
