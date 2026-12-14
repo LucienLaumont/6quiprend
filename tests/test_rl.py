@@ -118,6 +118,7 @@ def test_rl_agent_plays_and_reloads(tmp_path):
     view = Game(GameConfig(), seed=5).view(0)
     probs = agent.action_probs(view)
     assert set(probs) == set(view.hand) and sum(probs.values()) == pytest.approx(1.0, abs=1e-4)
+    assert all(type(c) is int for c in probs)  # sérialisable en JSON par le serveur
 
     loaded = make_agent(f"rl:{path}")
     assert loaded.choose_card(view) == agent.choose_card(view)

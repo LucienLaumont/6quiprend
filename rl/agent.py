@@ -46,7 +46,7 @@ class RLAgent:
             torch.from_numpy(obs)[None].to(self.device), torch.from_numpy(mask)[None].to(self.device)
         )
         probs = torch.softmax(logits[0], dim=-1).cpu()
-        return {decode(a, order)[1]: probs[a].item() for a in mask.nonzero()[0]}
+        return {decode(int(a), order)[1]: probs[a].item() for a in mask.nonzero()[0]}
 
     @torch.no_grad()
     def _act(self, view: PlayerView) -> int:
