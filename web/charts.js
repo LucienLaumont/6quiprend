@@ -18,11 +18,15 @@ function showTooltip(evt, html) {
   t.innerHTML = html;
   t.style.display = "block";
   const pad = 14;
-  let x = evt.clientX + pad;
-  let y = evt.clientY + pad;
-  const r = t.getBoundingClientRect();
-  if (x + r.width > window.innerWidth - 8) x = evt.clientX - r.width - pad;
-  if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - pad;
+  // Pixels d'écran → pixels CSS : la page est zoomée (--zoom, style.css).
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const cx = evt.clientX / z;
+  const cy = evt.clientY / z;
+  let x = cx + pad;
+  let y = cy + pad;
+  const r = { width: t.offsetWidth, height: t.offsetHeight };
+  if (x + r.width > window.innerWidth / z - 8) x = cx - r.width - pad;
+  if (y + r.height > window.innerHeight / z - 8) y = cy - r.height - pad;
   t.style.left = `${x}px`;
   t.style.top = `${y}px`;
 }
@@ -139,7 +143,7 @@ export function lineChart(container, series, options = {}) {
   const shown = series.filter((s) => !s.hideInTooltip);
   hit.addEventListener("mousemove", (evt) => {
     const rect = svg.getBoundingClientRect();
-    const px = evt.clientX - rect.left;
+    const px = ((evt.clientX - rect.left) * width) / rect.width; // le SVG peut être zoomé
     const x = xMin + ((px - M.left) / iw) * (xMax - xMin);
     let rows = "";
     let nearestX = null;

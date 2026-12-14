@@ -1,5 +1,12 @@
 /* Styles communs : jeu (index.html) et suivi d'entraînement (training.html). */
 
+/* Taille d'affichage : le site est rendu à 125 % (l'accueil à 110 %, voir home.css), comme un zoom du navigateur.
+   Attention : les media queries comptent en pixels réels de la fenêtre, d'où des points de rupture multipliés
+   par --zoom dans les feuilles des pages, et les vh / vw divisés par --zoom. Sur téléphone, pas de zoom. */
+:root { --zoom: 1.25; }
+@media (max-width: 700px) { :root { --zoom: 1; } }
+html { zoom: var(--zoom); }
+
 :root {
   color-scheme: light;
   --page: #f9f9f9;

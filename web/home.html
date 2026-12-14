@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tirage · l'IA qui imagine vos adversaires</title>
+<meta name="description" content="Tirage : une IA pour jeu de cartes à rangées. Jouer contre elle, se faire conseiller pendant une vraie partie, suivre son entraînement et ses évaluations.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0a10">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/tirage.css">
+<link rel="stylesheet" href="/static/home.css">
+</head>
+<body>
+<a class="skip" href="#modules">Aller aux modules</a>
+
+<div class="shell">
+  <!-- Colonne de gauche : ce qu'est Tirage, la scène du conseil, comment lire une carte -->
+  <div class="side">
+    <i class="fr tl" aria-hidden="true"></i><i class="fr tr" aria-hidden="true"></i><i class="fr bl" aria-hidden="true"></i><i class="fr br" aria-hidden="true"></i>
+    <header class="side-top">
+      <a class="brand" href="/"><img src="/static/tirage-logo.svg" width="48" height="24" alt="">Tirage</a>
+      <span class="cap">IA pour jeu de cartes à rangées</span>
+    </header>
+
+    <div class="intro">
+      <div class="pitch">
+        <h1>L'IA ne voit pas vos cartes. Elle les imagine 32&nbsp;fois.</h1>
+        <p class="lede">Un réseau entraîné en jouant contre lui-même, et un conseiller qui tire des mains adverses plausibles et simule la suite avant de jouer. Affrontez-le, ou laissez-le vous conseiller pendant une vraie partie.</p>
+        <div class="actions">
+          <a class="btn primary" href="/jouer">Jouer une partie <span class="mono" aria-hidden="true">→</span></a>
+          <a class="btn" href="/assistant">Assistant de table</a>
+        </div>
+      </div>
+
+      <figure class="scene" aria-labelledby="scene-msg">
+        <div class="hand" id="hand"></div>
+        <figcaption class="scene-cap">
+          <span class="cap accent">Exemple de conseil</span>
+          <span id="scene-msg" aria-live="polite">Le conseiller tire 32 mains adverses…</span>
+        </figcaption>
+      </figure>
+
+      <ul class="key" role="list" aria-label="Lire une carte">
+        <li><span class="glyph" aria-hidden="true"><i style="background: var(--pen-1)"></i><i style="background: var(--pen-2)"></i><i style="background: var(--pen-3)"></i><i style="background: var(--pen-5)"></i><i style="background: var(--pen-7)"></i></span><span><b class="cap strong">Couleur</b> la pénalité</span></li>
+        <li><span class="glyph" aria-hidden="true" id="key-heads"></span><span><b class="cap strong">Têtes</b> les points perdus</span></li>
+        <li><span class="glyph cloud" aria-hidden="true" id="key-cloud"></span><span><b class="cap strong">Nuage</b> les tirages simulés</span></li>
+      </ul>
+    </div>
+
+    <footer class="side-foot">
+      <p class="cap">Projet personnel · moteur de jeu, PPO en self-play, conseiller par simulation · tout tourne en local</p>
+      <p class="cmd"><span class="cap">Serveur</span> <code class="mono">python -m server</code></p>
+    </footer>
+  </div>
+
+  <!-- Colonne de droite : les quatre modules, une carte chacun, avec leurs chiffres lus en direct -->
+  <main class="stage">
+    <section class="modules" id="modules" aria-labelledby="mod-title">
+      <header class="rail-hd">
+        <h2 class="cap strong" id="mod-title">Les modules</h2>
+        <span class="cap" id="model-chip"></span>
+      </header>
+      <ol class="rail" role="list">
+        <li class="slide" style="--a: var(--pen-1)">
+          <figure class="band" id="band-play" aria-hidden="true"></figure>
+          <div class="mod">
+            <div class="p-main">
+              <p class="cap">Partie · contre l'IA</p>
+              <h3><a class="p-link" href="/jouer">Jouer<svg class="arr" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a></h3>
+              <p class="p-q">Pouvez-vous battre le conseiller ? Une partie complète, avec indices à la demande.</p>
+            </div>
+            <dl class="p-kpi">
+              <div><dt class="cap">adversaires</dt><dd id="k-agents">—</dd></div>
+              <div><dt class="cap">joueurs</dt><dd>2 à 10</dd></div>
+            </dl>
+          </div>
+        </li>
+        <li class="slide" style="--a: var(--pen-2)">
+          <figure class="band" id="band-assist" aria-hidden="true"></figure>
+          <div class="mod">
+            <div class="p-main">
+              <p class="cap">Vraie partie · conseil</p>
+              <h3><a class="p-link" href="/assistant">Assistant de table<svg class="arr" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a></h3>
+              <p class="p-q">Quelle carte jouer, là, maintenant ? Saisissez votre main et le plateau, l'IA vous la souffle.</p>
+            </div>
+            <dl class="p-kpi">
+              <div><dt class="cap">tirages</dt><dd id="k-samples">—</dd></div>
+              <div><dt class="cap">tours simulés</dt><dd id="k-horizon">—</dd></div>
+            </dl>
+          </div>
+        </li>
+        <li class="slide" style="--a: var(--pen-3)">
+          <figure class="band" id="band-train"><span class="band-msg cap">Chargement…</span></figure>
+          <div class="mod">
+            <div class="p-main">
+              <p class="cap" id="train-kicker">PPO · self-play</p>
+              <h3><a class="p-link" href="/training">Entraînement<svg class="arr" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a></h3>
+              <p class="p-q">Comment l'IA apprend-elle ? Les courbes de chaque entraînement, en direct.</p>
+            </div>
+            <dl class="p-kpi">
+              <div><dt class="cap">entraînements</dt><dd id="k-runs">—</dd></div>
+              <div><dt class="cap">itérations</dt><dd id="k-iters">—</dd></div>
+            </dl>
+          </div>
+        </li>
+        <li class="slide" style="--a: var(--pen-5)">
+          <figure class="band" id="band-eval"><span class="band-msg cap">Chargement…</span></figure>
+          <div class="mod">
+            <div class="p-main">
+              <p class="cap">Format duplicate · preuves</p>
+              <h3><a class="p-link" href="/evaluation">Évaluation<svg class="arr" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></a></h3>
+              <p class="p-q">L'IA est-elle vraiment meilleure ? Donnes rejouées à chaque place, intervalles de confiance.</p>
+            </div>
+            <dl class="p-kpi">
+              <div><dt class="cap">rapports</dt><dd id="k-reports">—</dd></div>
+              <div><dt class="cap">victoires</dt><dd id="k-win">—</dd></div>
+            </dl>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </main>
+</div>
+
+<script type="module" src="/static/home.js"></script>
+</body>
+</html>

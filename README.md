@@ -13,7 +13,7 @@ arena/       tournois pour comparer les joueurs
 rl/          encodage, réseau, collecte self-play, PPO, entraînement, conseiller (search.py)
 evaluation/  évaluation sur parties complètes (format duplicate), comparaisons appariées
 server/      API FastAPI (parties, conseils, assistant, entraînements, rapports)
-web/         pages : jeu (/), assistant (/assistant), entraînement (/training), évaluation (/evaluation)
+web/         pages : accueil (/), jeu (/jouer), assistant (/assistant), entraînement (/training), évaluation (/evaluation)
 tests/       tests (pytest)
 ```
 
@@ -74,3 +74,7 @@ Les rapports sont écrits dans `reports/` et affichés sur `/evaluation`.
 
 Sur `/assistant` : on saisit sa main et le plateau, puis à chaque tour les cartes révélées. Le
 conseiller n'utilise que l'information visible (sa main, le plateau, les cartes déjà jouées).
+
+À la fin de chaque manche, et de la partie, un bilan par joueur : têtes prises, rangées ramassées
+(6ᵉ carte ou carte trop basse), plus grosse prise, tours sans tête, grille tour par tour, évolution
+des scores, distinctions, et les conseils suivis ou non (`GET /api/assist/{id}/stats`).

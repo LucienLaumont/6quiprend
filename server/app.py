@@ -14,6 +14,7 @@ import time
 import uuid
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -23,6 +24,8 @@ from pydantic import BaseModel, Field
 from agents import AGENT_NAMES, Agent, CountingAgent, make_agent
 from engine import CardPlaced, CardsRevealed, DeckMode, Game, GameConfig, Phase, RoundEnded, RowTaken
 from engine.cards import MAX_PLAYERS, MIN_PLAYERS
+
+from .assist_stats import game_stats, round_record, round_stats
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -64,20 +67,59 @@ def get_agent(spec: str) -> Agent:
 
 
 class Session:
-    def __init__(self, config: GameConfig, opponent: str, advisor: str) -> None:
+    def __init__(self, config: GameConfig, bots: list[str], advisor: str) -> None:
         self.game = Game(config)
-        self.opponent = opponent
+        self.bots = ["", *bots]  # bots[p] tient le siège p ; le siège 0 est le joueur humain
         self.advisor = advisor
         self.cursor = 0  # index du premier événement pas encore envoyé au navigateur
+        # Bilan : manches closes, et pour la manche en cours son premier événement, les scores de départ
+        # et le conseil donné à chaque tour (s'il a été demandé).
+        self.archive: list[dict] = []
+        self.round_start = 0
+        self.scores_before = [0] * config.n_players
+        self.history: list[dict] = []
+        self.hint: dict | None = None  # dernier conseil de carte : on le compare à la carte jouée
 
-    def opponents(self) -> list[Agent]:
-        return [get_agent(self.opponent) for _ in range(self.game.n_players)]
+    def opponents(self) -> list[Agent | None]:
+        return [None] + [get_agent(b) for b in self.bots[1:]]
 
     def resolve_ai_row_choices(self) -> None:
         game = self.game
         while game.phase == Phase.CHOOSE_ROW and game.pending_choice[0] != HUMAN:  # type: ignore[index]
             player = game.pending_choice[0]  # type: ignore[index]
-            game.choose_row(player, get_agent(self.opponent).choose_row(game.view(player)))
+            game.choose_row(player, get_agent(self.bots[player]).choose_row(game.view(player)))
+
+    def note_advice(self, card: int) -> None:
+        """Garde le conseil du tour (et l'écart estimé si la carte jouée en diffère) pour le bilan."""
+        g, h = self.game, self.hint
+        if not h or h["round"] != g.round_index or h["turn"] != g.turn:
+            return
+        values, best = h["values"], str(h["best"])
+        gap = None
+        if card != h["best"] and str(card) in values and best in values:
+            if h["kind"] == "search":  # têtes estimées : plus haut = mieux
+                gap = round(values[str(card)] - values[best], 2)
+            elif h["kind"] == "expected_penalty":  # coût espéré : plus bas = mieux
+                gap = round(values[best] - values[str(card)], 2)
+        self.history.append({"turn": g.turn + 1, "advised": h["best"], "gap": gap})
+
+    def keep_hint(self, hint: dict) -> dict:
+        if hint["decision"] == "card":
+            self.hint = {**hint, "round": self.game.round_index, "turn": self.game.turn}
+        return hint
+
+    def record(self) -> dict:
+        g = self.game
+        current = SimpleNamespace(events=g.events[self.round_start :], round_index=g.round_index, round_penalties=g.round_penalties)
+        done = g.phase in (Phase.ROUND_OVER, Phase.GAME_OVER)
+        return round_record(current, self.history, self.scores_before, 0, done)
+
+    def next_round(self) -> None:
+        self.archive.append(self.record())
+        self.game.next_round()
+        self.round_start = len(self.game.events)
+        self.scores_before = list(self.game.scores)
+        self.history = []
 
 
 def _event_json(event) -> dict:
@@ -108,7 +150,8 @@ def state_json(sid: str, session: Session) -> dict:
         "round_penalties": list(game.round_penalties),
         "pending": {"player": pending[0], "card": pending[1]} if pending else None,
         "players": ["Toi"] + [f"IA {p}" for p in range(1, game.n_players)],
-        "opponent": session.opponent,
+        "bots": session.bots,
+        "opponent": session.bots[1] if len(session.bots) > 1 else "",
         "advisor": session.advisor,
         "winners": game.winners() if game.phase == Phase.GAME_OVER else [],
         "events": events,
@@ -129,6 +172,7 @@ class NewGame(BaseModel):
     mode: DeckMode = DeckMode.REDUCED
     target_score: int = Field(66, ge=1)
     opponent: str = "counting"
+    opponents: list[str] | None = None  # un bot par siège (sièges 1 à n-1) ; sinon `opponent` partout
     advisor: str = "counting"
 
 
@@ -147,12 +191,15 @@ def list_agents() -> dict:
 
 @app.post("/api/games")
 def new_game(req: NewGame) -> dict:
-    get_agent(req.opponent)
-    get_agent(req.advisor)
+    bots = req.opponents if req.opponents is not None else [req.opponent] * (req.n_players - 1)
+    if len(bots) != req.n_players - 1:
+        raise HTTPException(400, f"Il faut un bot par siège adverse ({req.n_players - 1})")
+    for spec in {*bots, req.advisor}:
+        get_agent(spec)
     sid = uuid.uuid4().hex[:12]
     config = GameConfig(n_players=req.n_players, mode=req.mode, target_score=req.target_score)
     with _lock:
-        _sessions[sid] = Session(config, req.opponent, req.advisor)
+        _sessions[sid] = Session(config, bots, req.advisor)
         return state_json(sid, _sessions[sid])
 
 
@@ -171,6 +218,7 @@ def play(sid: str, req: PlayCard) -> dict:
             raise HTTPException(409, "Ce n'est pas le moment de jouer une carte")
         if req.card not in game.hands[HUMAN]:
             raise HTTPException(400, f"Tu n'as pas la carte {req.card}")
+        s.note_advice(req.card)
         ai = s.opponents()
         choices = {HUMAN: req.card}
         for p in range(1, game.n_players):
@@ -197,7 +245,7 @@ def next_round(sid: str) -> dict:
         s = _session(sid)
         if s.game.phase != Phase.ROUND_OVER:
             raise HTTPException(409, "La manche n'est pas terminée")
-        s.game.next_round()
+        s.next_round()
         return state_json(sid, s)
 
 
@@ -215,13 +263,13 @@ def hint(sid: str) -> dict:
         is_row = view.pending_card is not None
         if hasattr(advisor, "analyze") and not is_row:
             analysis = advisor.analyze(view)  # type: ignore[attr-defined]
-            return {
+            return s.keep_hint({
                 "decision": "card",
                 "kind": "search",
                 "advisor": s.advisor,
                 "best": advisor.pick(analysis),  # type: ignore[attr-defined]
                 "values": {str(a.card): round(a.heads, 2) for a in analysis},
-            }
+            })
         if hasattr(advisor, "action_probs"):
             values = advisor.action_probs(view)  # type: ignore[attr-defined]
             best = max(values, key=values.get)
@@ -234,12 +282,29 @@ def hint(sid: str) -> dict:
             best = advisor.choose_row(view) if is_row else advisor.choose_card(view)
             values = {best: 1.0}
             kind = "choice"
-        return {
+        return s.keep_hint({
             "decision": "row" if is_row else "card",
             "kind": kind,
             "advisor": s.advisor,
             "best": best,
             "values": {str(k): round(float(v), 4) for k, v in values.items()},
+        })
+
+
+@app.get("/api/games/{sid}/stats")
+def game_stats_route(sid: str) -> dict:
+    """Bilan joueur par joueur, au même format que celui de l'assistant."""
+    with _lock:
+        s = _session(sid)
+        g = s.game
+        n = g.n_players
+        records = s.archive + [s.record()]
+        return {
+            "n_players": n,
+            "target_score": g.config.target_score,
+            "phase": g.phase.value,
+            "rounds": [round_stats(r, n) for r in records],
+            "game": game_stats(records, n, g.total_penalties()),
         }
 
 
@@ -352,7 +417,12 @@ def get_report(name: str) -> dict:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(WEB / "index.html")
+    return FileResponse(WEB / "home.html")
+
+
+@app.get("/jouer")
+def play_page() -> FileResponse:
+    return FileResponse(WEB / "jouer.html")
 
 
 @app.get("/training")

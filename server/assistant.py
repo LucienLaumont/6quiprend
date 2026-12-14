@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field
 from engine import N_ROWS, DeckMode, Game, GameConfig, Phase, RowTaken
 from engine.cards import HAND_SIZE, MAX_PLAYERS, MIN_PLAYERS, deck_cards
 
+from .assist_stats import game_stats, round_record, round_stats
+
 router = APIRouter(prefix="/api/assist")
 _lock = threading.Lock()
 _sessions: dict[str, "AssistSession"] = {}
@@ -29,9 +31,28 @@ class AssistSession:
         self.advisor = advisor
         self.game: Game | None = None
         self.history: list[dict] = []  # tours joués (pour l'affichage)
+        self.archive: list[dict] = []  # manches terminées (pour les statistiques)
+        self.scores_before: list[int] = []
+        self.first_turn = 0
+
+    def record(self) -> dict | None:
+        """Manche en cours (ou qui vient de finir), telle que l'ont vue les saisies."""
+        g = self.game
+        if g is None:
+            return None
+        return round_record(g, self.history, self.scores_before, self.first_turn, g.phase in (Phase.ROUND_OVER, Phase.GAME_OVER))
+
+    def records(self) -> list[dict]:
+        cur = self.record()
+        return self.archive + ([cur] if cur else [])
 
     def start_round(self, hand: list[int], rows: list[int], played: list[int], scores: list[int], round_index: int, turn: int) -> None:
         n = self.config.n_players
+        g = self.game
+        if g is not None and round_index > g.round_index:
+            self.archive.append(self.record())  # la manche précédente est close ; une redonne la remplace
+        self.scores_before = list(scores)
+        self.first_turn = turn
         hands = [sorted(hand)] + [[] for _ in range(n - 1)]
         self.game = Game.from_state(
             self.config,
@@ -78,6 +99,8 @@ def _state(sid: str, s: AssistSession) -> dict:
         "round_penalties": list(g.round_penalties) if g else [],
         "pending": {"player": pending[0], "card": pending[1]} if pending else None,
         "unseen": len(g.view(ME).unseen) if g else 0,
+        # Cartes révélées cette manche (plateau de départ compris, même ramassé) : la page s'y fie pour ne plus les proposer.
+        "seen": sorted(g.seen) if g else [],
         "history": s.history,
         "taken": [
             {"player": e.player, "row": e.row, "card": e.card, "penalty": e.penalty, "reason": e.reason}
@@ -111,6 +134,8 @@ class RoundSetup(BaseModel):
 class TurnInput(BaseModel):
     my_card: int
     others: dict[int, int]  # joueur (1..n-1) -> carte révélée
+    advised: int | None = None  # carte conseillée à ce tour (pour le bilan)
+    gap: float | None = None  # écart estimé (têtes) entre ma carte et le conseil, si simulé
 
 
 class RowInput(BaseModel):
@@ -216,7 +241,12 @@ def play_turn(sid: str, req: TurnInput) -> dict:
             raise HTTPException(400, "Carte adverse hors du paquet de ce mode")
         for p, c in req.others.items():
             g.hands[p] = [c]  # on ne connaît que la carte révélée
-        s.history.append({"turn": g.turn + 1, "cards": {"0": req.my_card, **{str(p): c for p, c in req.others.items()}}})
+        s.history.append({
+            "turn": g.turn + 1,
+            "cards": {"0": req.my_card, **{str(p): c for p, c in req.others.items()}},
+            "advised": req.advised,
+            "gap": req.gap,
+        })
         g.submit_cards({ME: req.my_card, **req.others})
         return _state(sid, s)
 
@@ -231,3 +261,21 @@ def choose_row(sid: str, req: RowInput) -> dict:
             raise HTTPException(409, "Aucun choix de rangée en attente")
         g.choose_row(g.pending_choice[0], req.row)  # type: ignore[index]
         return _state(sid, s)
+
+
+@router.get("/{sid}/stats")
+def stats(sid: str) -> dict:
+    """Bilan joueur par joueur : la manche en cours (ou la dernière) et la partie entière."""
+    with _lock:
+        s = _session(sid)
+        n = s.config.n_players
+        records = s.records()
+        g = s.game
+        return {
+            "n_players": n,
+            "target_score": s.config.target_score,
+            "phase": g.phase.value if g else "setup",
+            "rounds": [round_stats(r, n) for r in records],
+            "game": game_stats(records, n, g.total_penalties() if g else [0] * n),
+        }
+

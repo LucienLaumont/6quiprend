@@ -47,6 +47,8 @@ def test_assistant_follows_a_real_game(search_spec, mode):
             state = client.post(f"/api/assist/{sid}/row", json={"row": row}).json()
         assert state["rows"] == truth.rows
         assert state["round_penalties"] == truth.round_penalties
+        # Cartes vues : le plateau de départ y reste même après un ramassage.
+        assert set(state["seen"]) == truth.seen
     assert state["phase"] in ("round_over", "game_over")
     assert state["scores"] == truth.scores
 
@@ -81,3 +83,61 @@ def test_assistant_mid_round_join(search_spec):
     state = client.post(f"/api/assist/{sid}/round", json=body).json()
     assert state["turn"] == 2 and state["unseen"] == 44 - 8 - 4 - 8
     assert client.get(f"/api/assist/{sid}/suggest").json()["best"] in body["hand"]
+
+
+def test_assistant_stats_follow_the_rounds(search_spec):
+    """Bilan : têtes, rangées ramassées et conseils suivis concordent avec la partie réelle."""
+    rng = random.Random(3)
+    truth = Game(GameConfig(n_players=3), seed=5)
+    sid = client.post("/api/assist", json={"n_players": 3, "advisor": search_spec}).json()["id"]
+    assert client.get(f"/api/assist/{sid}/stats").json()["rounds"] == []
+    taken = [[0] * 3, [0] * 3]
+    followed = []
+    for rnd in range(2):
+        followed.append(0)
+        client.post(f"/api/assist/{sid}/round", json={"hand": truth.hands[0], "rows": [r[0] for r in truth.rows]})
+        for t in range(10):
+            hand = truth.hands[0]
+            advised = hand[0]
+            mine = advised if t % 2 == 0 else hand[-1]
+            followed[rnd] += mine == advised
+            choices = {0: mine, **{p: rng.choice(truth.hands[p]) for p in (1, 2)}}
+            before = len(truth.events)
+            truth.submit_cards(choices)
+            body = {"my_card": mine, "others": {"1": choices[1], "2": choices[2]}, "advised": advised, "gap": None if mine == advised else -0.5}
+            client.post(f"/api/assist/{sid}/turn", json=body)
+            while truth.phase == Phase.CHOOSE_ROW:
+                player, _ = truth.pending_choice
+                row = rng.randrange(4)
+                truth.choose_row(player, row)
+                client.post(f"/api/assist/{sid}/row", json={"row": row})
+            for e in truth.events[before:]:
+                if type(e).__name__ == "RowTaken":
+                    taken[rnd][e.player] += 1
+        st = client.get(f"/api/assist/{sid}/stats").json()
+        r = st["rounds"][rnd]
+        assert r["done"] and r["round"] == rnd + 1
+        assert [p["heads"] for p in r["players"]] == truth.round_penalties
+        assert [p["takes"] for p in r["players"]] == taken[rnd]
+        assert all(sum(p["per_turn"]) == p["heads"] and len(p["cards"]) == 10 for p in r["players"])
+        assert r["advice"]["total"] == 10 and r["advice"]["followed"] == followed[rnd]
+        assert r["advice"]["gap"] == -0.5 * (10 - followed[rnd])
+        if truth.phase == Phase.GAME_OVER:
+            break
+        truth.next_round()
+    g = st["game"]
+    assert len(st["rounds"]) == len(g["timeline"]) - 1
+    assert [p["score"] for p in g["players"]] == truth.scores
+    assert g["timeline"][-1] == truth.scores
+    assert [p["takes"] for p in g["players"]] == [sum(x) for x in zip(*taken[: len(st["rounds"])])]
+    assert g["advice"]["followed"] == sum(followed)
+
+
+def test_assistant_redeal_replaces_the_round(search_spec):
+    sid = client.post("/api/assist", json={"n_players": 3, "advisor": search_spec}).json()["id"]
+    deal = {"hand": list(range(1, 11)), "rows": [11, 12, 13, 14]}
+    client.post(f"/api/assist/{sid}/round", json=deal)
+    client.post(f"/api/assist/{sid}/turn", json={"my_card": 1, "others": {"1": 20, "2": 21}})
+    client.post(f"/api/assist/{sid}/round", json=deal)  # on corrige la donne
+    rounds = client.get(f"/api/assist/{sid}/stats").json()["rounds"]
+    assert len(rounds) == 1 and rounds[0]["turns"] == [] and not rounds[0]["done"]

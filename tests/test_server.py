@@ -69,3 +69,44 @@ def test_runs_api(tmp_path, monkeypatch):
     data = client.get("/api/runs/essai/metrics?since=1").json()
     assert data["next"] == 2 and data["rows"] == rows[1:]
     assert client.get("/api/runs/..%2F..%2Fetc/metrics").status_code == 404
+
+
+def test_pages_are_served():
+    home = client.get("/")
+    assert home.status_code == 200 and "Tirage" in home.text and 'href="/jouer"' in home.text
+    for path in ("/jouer", "/assistant", "/training", "/evaluation"):
+        page = client.get(path)
+        assert page.status_code == 200 and 'href="/">Accueil</a>' in page.text
+    for asset in ("tirage.css", "tirage.js", "home.css", "home.js", "assistant-stats.js", "tirage-logo.svg", "favicon.svg"):
+        assert client.get(f"/static/{asset}").status_code == 200
+
+
+def test_one_bot_per_seat_and_stats():
+    """Chaque siège a son bot ; le bilan suit les manches et les conseils demandés."""
+    bots = ["random", "smallest_gap", "counting"]
+    state = client.post("/api/games", json={"n_players": 4, "opponents": bots, "advisor": "counting"}).json()
+    sid = state["id"]
+    assert state["bots"] == ["", *bots]
+    assert client.post("/api/games", json={"n_players": 4, "opponents": bots[:2]}).status_code == 400
+    assert client.post("/api/games", json={"n_players": 3, "opponents": ["counting", "nope"]}).status_code == 400
+    advised = played = 0
+    for _ in range(300):
+        if state["phase"] == "game_over":
+            break
+        if state["phase"] == "round_over":
+            state = client.post(f"/api/games/{sid}/next-round").json()
+        elif state["phase"] == "choose_row":
+            state = client.post(f"/api/games/{sid}/row", json={"row": 0}).json()
+        else:
+            hint = client.get(f"/api/games/{sid}/hint").json()
+            card = state["hand"][-1]  # on ne suit pas toujours le conseil
+            advised += 1
+            played += card == hint["best"]
+            state = client.post(f"/api/games/{sid}/play", json={"card": card}).json()
+    assert state["phase"] == "game_over"
+    st = client.get(f"/api/games/{sid}/stats").json()
+    g = st["game"]
+    assert g["timeline"][-1] == state["scores"] and [p["score"] for p in g["players"]] == state["scores"]
+    assert all(r["done"] for r in st["rounds"]) and len(st["rounds"]) == g["rounds_played"]
+    assert all(sum(p["heads"] for p in r["players"]) > 0 for r in st["rounds"])
+    assert g["advice"]["total"] == advised and g["advice"]["followed"] == played

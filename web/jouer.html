@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tirage · Jouer contre l'IA</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/static/tirage.css">
+  <link rel="stylesheet" href="/static/assistant.css">
+  <link rel="stylesheet" href="/static/jouer.css">
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="bar">
+    <a class="brand" href="/" aria-label="Tirage, retour à l'accueil">
+      <img src="/static/tirage-logo.svg" alt="" width="34" height="17">
+      <b>Tirage</b>
+      <span class="cap">Jouer contre l'IA</span>
+    </a>
+    <ol class="steps" id="steps" aria-label="Étapes">
+      <li data-step="setup"><span>01</span>La table</li>
+      <li data-step="play"><span>02</span>Jeu</li>
+      <li data-step="stats"><span>03</span>Bilan</li>
+    </ol>
+    <nav class="links" aria-label="Pages">
+      <a href="/">Accueil</a><a href="/jouer" class="active" aria-current="page">Jouer</a><a href="/assistant">Assistant</a><a href="/training">Entraînement</a><a href="/evaluation">Évaluation</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 1. La table : un bot par siège ------------------------------------------------ -->
+    <section class="screen" id="screen-setup" hidden>
+      <div class="jt-setup">
+        <section class="ring setup-ring" id="setup-ring" aria-label="Autour de la table">
+          <span class="fr tl"></span><span class="fr tr"></span><span class="fr bl"></span><span class="fr br"></span>
+          <div class="ring-center">
+            <div class="tbl-sum" id="table-summary" aria-live="polite"></div>
+            <p class="ring-hint">Touche un siège pour changer son bot</p>
+          </div>
+          <div class="roster" id="roster" role="dialog" aria-modal="false" tabindex="-1" hidden></div>
+          <div class="tseat you-seat" data-p="0"><span class="avatar me">T</span><b>Toi</b></div>
+          <!-- les sièges des bots sont placés ici par jouer.js, à égale distance autour de la table -->
+        </section>
+
+        <aside class="panel jt-options">
+          <span class="fr tl"></span><span class="fr br"></span>
+          <div class="intro-mini">
+            <p class="cap accent">Nouvelle partie</p>
+            <h1>Choisis tes adversaires.</h1>
+          </div>
+          <div class="field">
+            <span class="label cap">Tables toutes prêtes</span>
+            <div class="presets" id="presets"></div>
+          </div>
+          <div class="jt-pair">
+            <div class="field">
+              <span class="label cap">Joueurs <em>toi compris</em></span>
+              <div class="stepper">
+                <button type="button" data-step="-1" data-target="players" aria-label="Un joueur de moins">−</button>
+                <input id="players" type="number" min="2" max="10" value="4" inputmode="numeric" aria-label="Nombre de joueurs">
+                <button type="button" data-step="1" data-target="players" aria-label="Un joueur de plus">+</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label cap">Fin de partie</span>
+              <div class="stepper">
+                <button type="button" data-step="-1" data-target="target" aria-label="Moins">−</button>
+                <input id="target" type="number" min="1" value="66" inputmode="numeric" aria-label="Score de fin">
+                <button type="button" data-step="1" data-target="target" aria-label="Plus">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label cap">Paquet</span>
+            <div class="segmented" id="mode" role="radiogroup" aria-label="Paquet">
+              <button type="button" role="radio" data-value="reduced" aria-checked="true"><b>Réduit</b><small id="mode-reduced">cartes 1 à 44</small></button>
+              <button type="button" role="radio" data-value="full" aria-checked="false"><b>Complet</b><small>cartes 1 à 104</small></button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label cap">Conseils pendant la partie</span>
+            <div class="select"><select id="advisor" aria-label="Conseiller"></select></div>
+          </div>
+          <p class="error" id="setup-error" role="alert"></p>
+          <button class="btn primary big full" id="start" type="button">Distribuer les cartes <span aria-hidden="true">→</span></button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 2. Jeu : la table, la main en bas ------------------------------------------------- -->
+    <section class="screen" id="screen-play" hidden>
+      <div class="play">
+        <div class="col-main" id="col-main">
+          <section class="ring play-ring" id="play-ring" aria-label="La table">
+            <section class="table" id="table" aria-label="Plateau">
+              <span class="fr tl"></span><span class="fr tr"></span><span class="fr bl"></span><span class="fr br"></span>
+              <div class="table-head">
+                <div class="table-title"><span id="table-round">Manche 1</span><span class="dot-sep">/</span><span id="table-turn" class="mono">Tour 1 / 10</span></div>
+                <div class="turn-pips" id="turn-pips" aria-hidden="true"></div>
+                <span class="unseen cap" id="table-note"></span>
+              </div>
+              <div class="board" id="board"></div>
+            </section>
+          </section>
+
+          <section class="dock" id="dock">
+            <div class="turn" id="turn-panel">
+              <div class="hand-zone">
+                <div class="dock-label"><span class="cap">Ta main</span><span class="note" id="hand-note"></span></div>
+                <div class="hand" id="hand"></div>
+                <button class="btn primary play-btn" id="play-card" type="button" disabled>Jouer <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+            <div class="banner" id="banner" hidden>
+              <div>
+                <p class="cap accent" id="banner-eyebrow"></p>
+                <h2 id="banner-title"></h2>
+              </div>
+              <div class="banner-actions">
+                <button class="btn" id="banner-stats" type="button">Voir le bilan</button>
+                <button class="btn primary" id="banner-next" type="button"></button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="col-side">
+          <section class="panel advisor" id="advisor-panel" aria-live="polite"></section>
+          <section class="panel journal-panel">
+            <div class="sec-head"><h2 class="cap strong">Journal</h2><button class="link-btn" id="live-stats" type="button">Bilan →</button></div>
+            <ol class="journal" id="journal"></ol>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 3. Bilan ---------------------------------------------------------------------- -->
+    <section class="screen" id="screen-stats" hidden>
+      <div class="stats">
+        <header class="st-head">
+          <div>
+            <p class="cap accent" id="st-eyebrow">Bilan</p>
+            <h1 id="st-title">Bilan</h1>
+            <p class="lede" id="st-sub"></p>
+          </div>
+          <div class="st-actions">
+            <button class="btn" id="st-back" type="button">Retour à la table</button>
+            <button class="btn primary" id="st-next" type="button">Manche suivante →</button>
+          </div>
+        </header>
+        <div class="tabs" id="st-tabs" role="tablist" aria-label="Manche ou partie"></div>
+        <div class="st-body" id="st-body" role="tabpanel"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="fx" id="fx" aria-hidden="true"></div>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script type="module" src="/static/jouer.js"></script>
+</body>
+</html>

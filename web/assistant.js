@@ -1,14 +1,47 @@
-// Souffleur : suivi d'une vraie partie autour d'une table et conseils du conseiller.
+// Tirage · assistant de table : suivi d'une vraie partie autour d'une table et conseils du conseiller.
 // Le serveur (server/assistant.py) tient l'état ; cette page saisit ce que voit le joueur,
-// anime la pose des cartes et garde un journal des saisies (pour corriger par rejeu).
+// anime la pose des cartes, garde un journal des saisies (pour corriger par rejeu) et affiche le bilan.
 
-import { cardBackEl, cardEl, parseCards, rowPenalty, slotEl } from "/static/cards.js";
+import { parseCards, rowPenalty } from "/static/cards.js";
+import { HEAD_PATH, cardBack, tcard } from "/static/tirage.js";
+import { renderStats } from "/static/assistant-stats.js";
 
+/** Carte Tirage dont la taille suit --card-w (fixée par le plateau, la main, le bandeau…). */
+function cardEl(c) {
+  const d = tcard(c);
+  d.style.removeProperty("--s");
+  d.classList.add("card");
+  return d;
+}
+function cardBackEl() {
+  const d = cardBack();
+  d.classList.add("card", "back");
+  return d;
+}
+function slotEl(sixth) {
+  const d = document.createElement("div");
+  d.className = `card slot${sixth ? " sixth" : ""}`;
+  if (sixth) d.textContent = "6ᵉ";
+  return d;
+}
+const HEAD = `<svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEAD_PATH}"/></svg>`;
+
+// Le site est zoomé en CSS (--zoom, tirage.css) : les mesures du navigateur (getBoundingClientRect, clientX,
+// innerWidth) sont en pixels d'écran, les positions qu'on écrit en pixels CSS. On divise donc par le zoom.
+const zoom = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+const box = (el) => {
+  const r = el.getBoundingClientRect();
+  const z = zoom();
+  return { left: r.left / z, top: r.top / z, right: r.right / z, bottom: r.bottom / z, width: r.width / z, height: r.height / z };
+};
+const viewW = () => innerWidth / zoom();
+const viewH = () => innerHeight / zoom();
 const $ = (id) => document.getElementById(id);
 const HAND = 10;
 const N_ROWS = 4;
 const ROW_LIMIT = 5;
-const COLORS = ["#2f74c0", "#2e8a5f", "#c2457a", "#d18a0a", "#6a4cc6", "#1b9aaa", "#8a6d3b", "#d16a1f", "#5b7c2b"];
+// Couleurs des adversaires : ordre fixe, validé (daltonisme, contraste) sur le fond Tirage ; toi, tu restes à l'encre.
+const COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263", "#9a93ad"];
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms) => new Promise((r) => setTimeout(r, motion.matches ? 0 : ms));
 const fmt = (x, d = 1) => x.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -55,7 +88,7 @@ let deal = { hand: [], rows: [], active: "hand" };
 
 const isOver = () => S && (S.phase === "round_over" || S.phase === "game_over");
 const nameOf = (p) => meta.names?.[p]?.trim() || (p === 0 ? "Toi" : `Joueur ${p + 1}`);
-const colorOf = (p) => (p === 0 ? "var(--ink)" : COLORS[(p - 1) % COLORS.length]);
+const colorOf = (p) => (p === 0 ? "var(--ink)" : COLORS[Math.min(p - 1, COLORS.length - 1)]);
 const avatar = (p, name = nameOf(p)) =>
   `<span class="avatar${p === 0 ? " me" : ""}" style="--c:${colorOf(p)}">${esc((name.trim()[0] || "?").toUpperCase())}</span>`;
 const deckSize = () => (S.mode === "reduced" ? 10 * S.n_players + 4 : 104);
@@ -83,26 +116,11 @@ function toast(msg, ms = 2600) {
   toast.timer = setTimeout(() => (t.hidden = true), ms);
 }
 
-// --- Thème ----------------------------------------------------------------------------
-const THEME_ICONS = {
-  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor"/></svg>',
-  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>',
-  dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></svg>',
-};
-const THEME_NAMES = { auto: "automatique", light: "clair", dark: "sombre" };
-
-function applyTheme(t) {
-  if (t === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = t;
-  $("theme").innerHTML = THEME_ICONS[t];
-  $("theme").title = `Thème : ${THEME_NAMES[t]}`;
-  store.set("souffleur:theme", t);
-}
-
 // --- Navigation -------------------------------------------------------------------------
+const SCREENS = ["setup", "deal", "play", "stats"];
 function show(screen) {
-  for (const s of ["setup", "deal", "play"]) $(`screen-${s}`).hidden = s !== screen;
-  const order = ["setup", "deal", "play"];
+  for (const s of SCREENS) $(`screen-${s}`).hidden = s !== screen;
+  const order = SCREENS;
   document.querySelectorAll("#steps li").forEach((li) => {
     const i = order.indexOf(li.dataset.step);
     li.classList.toggle("current", li.dataset.step === screen);
@@ -114,7 +132,7 @@ function show(screen) {
 }
 
 // --- Mise en page du jeu : tout tient dans la fenêtre ------------------------------------
-const narrow = () => innerWidth <= 860;
+const narrow = () => viewW() <= 860;
 
 /** Taille des cartes selon la place : main dans le bandeau, plateau dans l'espace restant. */
 function layout() {
@@ -122,7 +140,7 @@ function layout() {
   const dock = $("dock");
   const handW = narrow()
     ? Math.floor(clamp((dock.clientWidth - 20 - 9 * 4) / 10, 30, 56))
-    : Math.floor(clamp(Math.min((dock.clientWidth - 150 - 9 * 8) / 10, innerHeight * 0.075), 34, 66));
+    : Math.floor(clamp(Math.min((dock.clientWidth - 150 - 9 * 8) / 10, viewH() * 0.075), 34, 66));
   document.documentElement.style.setProperty("--hand-w", `${handW}px`);
   const board = $("board");
   const rows = board.querySelector(".row-cards");
@@ -412,7 +430,7 @@ function renderBoard() {
     r.dataset.row = i;
     if (row.length >= ROW_LIMIT) r.classList.add("full");
     const pen = rowPenalty(row);
-    r.innerHTML = `<div class="row-id"><b>R${i + 1}</b><span class="row-heads${pen >= 5 ? " hot" : ""}" title="${pen} tête${pen > 1 ? "s" : ""}">${pen} ◆</span></div><div class="row-cards"></div>`;
+    r.innerHTML = `<div class="row-id"><b>R${i + 1}</b><span class="row-heads${pen >= 5 ? " hot" : ""}" title="${pen} tête${pen > 1 ? "s" : ""}">${pen}${HEAD}</span></div><div class="row-cards"></div>`;
     const cards = r.querySelector(".row-cards");
     row.forEach((c) => cards.appendChild(cardEl(c)));
     for (let k = row.length; k < ROW_LIMIT; k++) cards.appendChild(slotEl(false));
@@ -428,7 +446,7 @@ function renderBoard() {
       r.tabIndex = 0;
       r.setAttribute("role", "button");
       r.setAttribute("aria-label", `Rangée ${i + 1}, ${pen} têtes`);
-      r.insertAdjacentHTML("beforeend", `<button class="take" type="button" tabindex="-1">Ramasser · ${pen} ◆</button>`);
+      r.insertAdjacentHTML("beforeend", `<button class="take" type="button" tabindex="-1">Ramasser · ${pen}${HEAD}</button>`);
       r.addEventListener("click", () => chooseRow(i));
       r.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), chooseRow(i)));
       if (sugRow === i) r.classList.add("suggested");
@@ -450,7 +468,7 @@ function renderPrompt() {
   el.appendChild(cardEl(p.card));
   const who = p.player === 0 ? "Ta carte" : `Le ${p.card} de <b>${esc(nameOf(p.player))}</b>`;
   let advice = "";
-  if (p.player === 0 && suggestion?.decision === "row") advice = ` Conseil : <b>R${suggestion.best + 1}</b> (${suggestion.rows[suggestion.best]} ◆).`;
+  if (p.player === 0 && suggestion?.decision === "row") advice = ` Conseil : <b>R${suggestion.best + 1}</b> (${suggestion.rows[suggestion.best]} têtes).`;
   el.insertAdjacentHTML(
     "beforeend",
     `<p>${who} est plus ${p.player === 0 ? "basse" : "bas"} que toutes les rangées. ${p.player === 0 ? "Choisis la rangée que tu ramasses." : "Touche la rangée qu'il ou elle ramasse."}${advice}</p><button class="btn ghost small" type="button" data-undo title="Une carte mal saisie ? Revenir sur la saisie du tour">↶ Corriger</button>`
@@ -542,7 +560,7 @@ function renderOpponents() {
       box.className = "opp";
       box.dataset.p = p;
       box.style.setProperty("--c", colorOf(p));
-      box.innerHTML = `<button type="button" class="seat" aria-haspopup="dialog" aria-label="Choisir la carte de ${esc(nameOf(p))}"><span class="seat-band"></span><span class="seat-num"></span><span class="seat-corner"></span></button><input type="hidden"><span class="seat-name"><i></i><span class="who">${esc(nameOf(p))}</span><span class="why"></span></span>`;
+      box.innerHTML = `<button type="button" class="seat" aria-haspopup="dialog" aria-label="Choisir la carte de ${esc(nameOf(p))}"><span class="seat-num"></span></button><input type="hidden"><span class="seat-name"><i></i><span class="who">${esc(nameOf(p))}</span><span class="why"></span></span>`;
       const inp = box.querySelector("input");
       if (oppPrefill?.[p] !== undefined) inp.value = oppPrefill[p];
       inp.addEventListener("input", validateOpps);
@@ -644,13 +662,13 @@ function placePick() {
     pop.style.left = pop.style.top = "";
     return;
   }
-  const r = seat.getBoundingClientRect();
+  const r = box(seat);
   const w = pop.offsetWidth;
   const h = pop.offsetHeight;
-  const left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
+  const left = clamp(r.left + r.width / 2 - w / 2, 8, viewW() - w - 8);
   let top = r.top - h - 12;
   const below = top < 8;
-  if (below) top = clamp(r.bottom + 12, 8, innerHeight - h - 8);
+  if (below) top = clamp(r.bottom + 12, 8, viewH() - h - 8);
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;
   pop.style.setProperty("--ax", `${clamp(r.left + r.width / 2 - left, 18, w - 18)}px`);
@@ -744,12 +762,10 @@ function pickKeydown(e) {
   }
 }
 
+/** Cartes qu'aucun adversaire ne peut plus jouer : ma main et tout ce qui a été révélé cette manche, d'après le
+ *  serveur (le plateau de départ en fait partie, même une fois la rangée ramassée). */
 function knownCards() {
-  const known = new Set([...S.hand, ...S.rows.flat()]);
-  for (const h of S.history) for (const c of Object.values(h.cards)) known.add(c);
-  const lastRound = [...meta.log].reverse().find((a) => a.t === "round");
-  for (const c of lastRound?.body.played || []) known.add(c);
-  return known;
+  return new Set([...S.hand, ...(S.seen ?? [])]);
 }
 
 /** Vérifie les cartes adverses saisies ; renvoie la première case fautive (ou vide), ou null si tout va bien. */
@@ -775,21 +791,19 @@ function validateOpps() {
     b.title = why ? `${nameOf(+b.dataset.p)} : ${why}` : nameOf(+b.dataset.p);
     // L'emplacement devient une carte dès que le numéro existe dans le paquet.
     const seat = b.querySelector(".seat");
-    seat.querySelector(".seat-num").textContent = c ?? "";
     const real = c !== undefined && c >= 1 && c <= deckSize();
+    seat.querySelector(".seat-num").textContent = real ? "" : c ?? "";
     seat.classList.toggle("filled", real);
     if (real && seat.dataset.card !== String(c)) {
-      const pen = penOf(c);
       seat.dataset.card = c;
-      seat.dataset.pen = pen;
-      seat.querySelector(".seat-band").innerHTML = '<span class="pip"></span>'.repeat(pen);
-      seat.querySelector(".seat-corner").textContent = pen;
+      seat.querySelector(".card")?.remove();
+      seat.appendChild(cardEl(c));
       seat.classList.remove("pop");
       void seat.offsetWidth;
       seat.classList.add("pop");
     } else if (!real) {
       delete seat.dataset.card;
-      delete seat.dataset.pen;
+      seat.querySelector(".card")?.remove();
     }
     if (why !== "" && firstBad === null) firstBad = b;
   });
@@ -846,7 +860,7 @@ function renderAdvisor() {
     body = `<p class="idle">En attente.</p>`;
   } else if (sugKeyLoaded !== sugKey() || !suggestion) {
     const search = S.advisor.startsWith("search:");
-    body = `<div class="thinking"><div class="shuffle">${'<div class="card back"></div>'.repeat(3)}</div><p>${search ? "Le Souffleur simule des fins de partie…" : "Le conseiller réfléchit…"}</p></div>`;
+    body = `<div class="thinking"><div class="shuffle">${'<div class="tc-back"></div>'.repeat(3)}</div><p>${search ? "Le conseiller imagine les mains adverses et simule la suite…" : "Le conseiller réfléchit…"}</p></div>`;
   } else if (suggestion.error) {
     body = `<p class="error">${esc(suggestion.error)}</p><button class="btn ghost" type="button" data-retry>Réessayer</button>`;
   } else if (suggestion.decision === "row") {
@@ -882,11 +896,11 @@ function rowAdvice(s) {
   const list = s.rows
     .map(
       (h, i) =>
-        `<div class="cand${i === s.best ? " best" : ""}" data-row="${i}"><span class="n">R${i + 1}</span><span class="track"><span class="fill" style="width:${(h / max) * 100}%"></span></span><span class="v">${h} ◆</span><span class="p"></span></div>`
+        `<div class="cand${i === s.best ? " best" : ""}" data-row="${i}"><span class="n">R${i + 1}</span><span class="track"><span class="fill" style="width:${(h / max) * 100}%"></span></span><span class="v">${h}${HEAD}</span><span class="p"></span></div>`
     )
     .join("");
   return `<div class="adv-main"><div><p class="adv-say">Ramasse la <b>R${s.best + 1}</b></p>
-    <dl class="kpis"><div class="kpi"><dt>Têtes ramassées</dt><dd>${s.rows[s.best]} ◆</dd></div></dl></div></div>
+    <dl class="kpis"><div class="kpi"><dt>Têtes ramassées</dt><dd>${s.rows[s.best]}${HEAD}</dd></div></dl></div></div>
     <div class="cands"><div class="cands-head"><span>Rangées</span><span>têtes</span></div>${list}</div>
     <p class="adv-foot">Le choix tient compte de ce que la rangée laissée en place offre aux autres.</p>`;
 }
@@ -901,13 +915,13 @@ function cardAdvice(s) {
   let foot = "";
   if (s.kind === "search" && best) {
     const net = cards.reduce((a, b) => (b.prior > a.prior ? b : a));
-    kpis = `<div class="kpi" title="Valeur estimée par simulation, convertie en têtes (plus haut = mieux)"><dt>Bilan estimé</dt><dd>${signed(best.heads)} ◆ <small>± ${fmt(best.std_err)}</small></dd></div>`;
+    kpis = `<div class="kpi" title="Valeur estimée par simulation, convertie en têtes (plus haut = mieux)"><dt>Bilan estimé</dt><dd>${signed(best.heads)}${HEAD}<small>± ${fmt(best.std_err)}</small></dd></div>`;
     if (net.card === best.card) {
       verdict = `<span class="verdict same"><i></i>Même choix que le réseau seul</span>`;
       kpis += `<div class="kpi"><dt>Gain vs réseau seul</dt><dd>${fmt(0)} <small>même carte</small></dd></div>`;
     } else {
       const z = best.gain_err > 0 ? best.gain / best.gain_err : 0;
-      kpis += `<div class="kpi" title="Écart moyen avec la carte préférée du réseau (le ${net.card}), sur les mêmes simulations"><dt>Gain vs réseau seul (${net.card})</dt><dd>${signed(best.gain, 2)} ◆ <small>± ${fmt(best.gain_err, 2)}</small></dd></div>`;
+      kpis += `<div class="kpi" title="Écart moyen avec la carte préférée du réseau (le ${net.card}), sur les mêmes simulations"><dt>Gain vs réseau seul (${net.card})</dt><dd>${signed(best.gain, 2)}${HEAD}<small>± ${fmt(best.gain_err, 2)}</small></dd></div>`;
       verdict =
         z >= 2
           ? `<span class="verdict net"><i></i>Avance nette sur le réseau</span>`
@@ -928,7 +942,7 @@ function cardAdvice(s) {
     list = `<div class="cands"><div class="cands-head"><span>Cartes simulées</span><span>bilan · réseau</span></div>${list}</div>`;
     const objective = s.objective === "relative" ? "Bilan relatif aux adversaires, bonus de victoire compris." : "Bilan en têtes (négatif = têtes perdues).";
     foot = mine
-      ? `Ton choix, le ${mine.card} : ${signed(mine.heads - best.heads)} ◆ par rapport au conseil.`
+      ? `Ton choix, le ${mine.card} : ${signed(mine.heads - best.heads)} tête(s) estimée(s) par rapport au conseil.`
       : selected !== null && selected !== s.best
       ? `Ton choix, le ${selected}, n'a pas été simulé : le réseau le juge peu prometteur.`
       : objective;
@@ -962,7 +976,7 @@ function renderScores() {
   const min = Math.min(...tot);
   const lead = tot.some((t) => t !== min);
   const T = S.target_score;
-  $("score-note").textContent = `fin à ${T} ◆`;
+  $("score-note").textContent = `fin à ${T}`;
   $("scores").innerHTML = tot
     .map(
       (t, p) => `<div class="score${p === 0 ? " me" : ""}${t >= 0.8 * T ? " danger" : ""}" data-score="${p}">
@@ -990,7 +1004,7 @@ function renderJournal() {
         .join("");
       const took = S.taken
         .filter((t) => cards.includes(t.card))
-        .map((t) => `<span class="took">${esc(nameOf(t.player))} ramasse R${t.row + 1} : +${t.penalty} ◆${t.reason === "sixth" ? " (6e carte)" : " (carte trop basse)"}</span>`)
+        .map((t) => `<span class="took">${esc(nameOf(t.player))} ramasse R${t.row + 1} : +${t.penalty}${HEAD}${t.reason === "sixth" ? " (6e carte)" : " (carte trop basse)"}</span>`)
         .join("");
       return `<li><span class="t">T${h.turn}</span><span class="plays">${plays}</span>${took}</li>`;
     })
@@ -1019,8 +1033,8 @@ function targetRow(rows, c) {
 }
 
 async function flyCard(c, fromEl, toEl, { duration = 520, fade = false, arc = 46 } = {}) {
-  const a = fromEl.getBoundingClientRect();
-  const b = toEl.getBoundingClientRect();
+  const a = box(fromEl);
+  const b = box(toEl);
   fromEl.style.visibility = "hidden";
   if (motion.matches || !a.width) return;
   const ghost = cardEl(c);
@@ -1051,7 +1065,7 @@ async function flip(item, c) {
 function floatPen(p, pen) {
   const anchor = document.querySelector(`[data-score="${p}"] .pts`);
   if (!anchor) return;
-  const r = anchor.getBoundingClientRect();
+  const r = box(anchor);
   const f = document.createElement("span");
   f.className = "float-pen";
   f.textContent = `+${pen}`;
@@ -1124,12 +1138,12 @@ async function animateTurn(before, plays, base, rp) {
   await Promise.all(plays.map(({ c }, i) => wait(i * 90).then(() => flip(nodes.get(c), c))));
   await wait(380);
   // Tri croissant (ordre de résolution), animé par FLIP.
-  const first = new Map([...nodes].map(([c, n]) => [c, n.getBoundingClientRect()]));
+  const first = new Map([...nodes].map(([c, n]) => [c, box(n)]));
   for (const { c } of anim.queue) $("strip").appendChild(nodes.get(c));
   if (!motion.matches) {
     for (const [c, n] of nodes) {
       const a = first.get(c);
-      const b = n.getBoundingClientRect();
+      const b = box(n);
       n.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.25,1)" });
     }
   }
@@ -1161,7 +1175,7 @@ async function runQueue() {
   anim = null;
   busy = false;
   render();
-  if (isOver()) setTimeout(showSummary, motion.matches ? 0 : 350);
+  if (isOver()) setTimeout(() => openStats({ auto: true, celebrate: true }), motion.matches ? 0 : 650);
   else if (S.phase === "choose_cards") {
     prefetchSuggestion();
     $("opponents").querySelector("input")?.focus({ preventScroll: true });
@@ -1208,7 +1222,7 @@ async function submitTurn() {
   const before = S.rows.map((r) => [...r]);
   const base = [...S.scores];
   const rp = [...S.round_penalties];
-  const body = { my_card: selected, others };
+  const body = { my_card: selected, others, ...adviceFor(selected) };
   try {
     S = await api(`/api/assist/${S.id}/turn`, body);
   } catch (e) {
@@ -1224,6 +1238,19 @@ async function submitTurn() {
   suggestion = null;
   if (S.phase === "choose_cards") prefetchSuggestion();
   await animateTurn(before, plays, base, rp);
+}
+
+/** Conseil affiché au moment de jouer (gardé dans le journal : il sert au bilan, même après une correction). */
+function adviceFor(card) {
+  const sug = suggestion?.decision === "card" && sugKeyLoaded === sugKey() ? suggestion : null;
+  if (!sug) return {};
+  const out = { advised: sug.best };
+  if (sug.kind === "search" && card !== sug.best) {
+    const mine = sug.cards.find((x) => x.card === card);
+    const best = sug.cards.find((x) => x.card === sug.best);
+    if (mine && best) out.gap = Math.round((mine.heads - best.heads) * 100) / 100;
+  }
+  return out;
 }
 
 async function chooseRow(r) {
@@ -1285,7 +1312,6 @@ async function undo() {
       oppPrefill = last.body.others;
     }
     busy = false;
-    $("summary").open && $("summary").close();
     goPlay();
     toast(last.t === "turn" ? "Tour annulé : corrige la saisie puis révèle à nouveau." : "Choix de rangée annulé.");
   } catch (e) {
@@ -1294,34 +1320,78 @@ async function undo() {
   }
 }
 
-// --- Bilan de manche -----------------------------------------------------------------------------
-function showSummary() {
+// --- Bilan : manche et partie, joueur par joueur -------------------------------------------------
+let statsTab = null; // onglet affiché : "game" ou numéro de manche
+let statsData = null;
+
+async function openStats({ auto = false, celebrate = false } = {}) {
+  if (!S) return;
+  try {
+    statsData = await api(`/api/assist/${S.id}/stats`);
+  } catch (e) {
+    // « Not Found » (et non « Session introuvable ») : le serveur lancé ne connaît pas encore cette route.
+    return toast(e.message === "Not Found" ? "Bilan indisponible : le serveur date d'avant cette version, relance « python -m server »." : `Bilan indisponible : ${e.message}`, 6000);
+  }
+  const rounds = statsData.rounds;
   const over = S.phase === "game_over";
-  const order = S.scores.map((s, p) => ({ p, s, d: S.round_penalties[p] })).sort((a, b) => a.s - b.s || a.p - b.p);
-  const min = order[0].s;
-  const meWins = over && S.scores[0] === min;
-  const title = over ? (meWins ? "Victoire !" : "Partie terminée") : `Fin de la manche ${S.round}`;
-  const loser = order.at(-1);
-  const sub = over
-    ? `${winnersText()}. ${esc(nameOf(loser.p))} a atteint ${loser.s} ◆ (fin à ${S.target_score}).`
-    : `Personne n'a atteint ${S.target_score} ◆ : on redistribue.`;
-  const rows = order
-    .map(
-      (o, i) =>
-        `<div class="r${o.s === min ? " win" : ""}${o.p === 0 ? " me" : ""}" style="animation-delay:${i * 70}ms"><span class="pos">${o.s === min ? "★" : i + 1}</span>${avatar(o.p)}<span class="nm">${esc(nameOf(o.p))}</span><span class="delta${o.d ? "" : " zero"}">${o.d ? `+${o.d}` : "sans tête"}</span><span class="tot">${o.s}</span></div>`
-    )
+  if (auto || statsTab === null || (statsTab !== "game" && !rounds.some((r) => r.round === statsTab))) {
+    statsTab = over || !rounds.length ? "game" : rounds.at(-1).round;
+  }
+  closePick();
+  show("stats");
+  renderStatsScreen();
+  if (celebrate && over && S.scores[0] === Math.min(...S.scores)) confetti();
+}
+
+function renderStatsScreen() {
+  const st = statsData;
+  const over = S.phase === "game_over";
+  const roundOver = S.phase === "round_over";
+  const cur = st.rounds.at(-1);
+  let eyebrow, title, sub;
+  if (over) {
+    eyebrow = "Partie terminée";
+    const order = S.scores.map((s, p) => ({ p, s })).sort((a, b) => a.s - b.s);
+    const loser = order.at(-1);
+    title = S.scores[0] === order[0].s && order.filter((o) => o.s === order[0].s).length === 1 ? "Victoire !" : winnersText() + ".";
+    sub = `${S.scores[0] === order[0].s ? winnersText() + " · " : ""}${nameOf(loser.p)} a atteint ${loser.s} têtes (fin à ${S.target_score}), en ${st.game.rounds_played} manche${st.game.rounds_played > 1 ? "s" : ""}.`;
+  } else if (roundOver) {
+    eyebrow = `Manche ${S.round} terminée`;
+    const r = cur.players;
+    const best = Math.min(...r.map((x) => x.heads));
+    const winners = r.filter((x) => x.heads === best).map((x) => nameOf(x.player));
+    title = `${winners.join(" et ")} ${winners.length > 1 ? "remportent" : "remporte"} la manche`;
+    sub = `Personne n'a atteint ${S.target_score} têtes : on redistribue pour la manche ${S.round + 1}.`;
+  } else {
+    eyebrow = "Bilan en direct";
+    title = cur ? `Manche ${cur.round}, tour ${Math.min(S.turn + 1, HAND)}` : "Pas encore de tour joué";
+    sub = "Les chiffres de la manche en cours s'arrêtent au dernier tour révélé.";
+  }
+  $("st-eyebrow").textContent = eyebrow;
+  $("st-title").textContent = title;
+  $("st-sub").textContent = sub;
+  $("st-next").hidden = !(over || roundOver);
+  $("st-next").textContent = over ? "Nouvelle partie →" : "Donne suivante →";
+  $("st-back").textContent = S.phase === "setup" ? "Retour à la donne" : "Retour au plateau";
+
+  const tabs = [{ id: "game", label: over ? "La partie" : "Partie en cours" }, ...st.rounds.map((r) => ({ id: r.round, label: `Manche ${r.round}${r.done ? "" : " · en cours"}` }))];
+  $("st-tabs").innerHTML = tabs
+    .map((t) => `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === statsTab}">${esc(t.label)}</button>`)
     .join("");
-  $("summary-body").innerHTML = `<p class="eyebrow">${over ? "Classement final" : "Bilan"}</p><h2>${title}</h2><p class="sub">${sub}</p><div class="rank">${rows}</div>
-    <div class="row-actions"><button class="btn ghost" value="close">Voir le plateau</button><button class="btn primary" value="next">${over ? "Nouvelle partie →" : "Donne suivante →"}</button></div>`;
-  $("summary").showModal();
-  if (meWins) confetti();
+  $("st-tabs").querySelectorAll("[data-tab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      statsTab = b.dataset.tab === "game" ? "game" : +b.dataset.tab;
+      renderStatsScreen();
+    })
+  );
+  renderStats($("st-body"), st, statsTab, { nameOf, colorOf, avatar, esc, head: HEAD, me: 0 });
 }
 
 function confetti() {
   if (motion.matches) return;
   const box = document.createElement("div");
   box.className = "confetti";
-  const colors = ["#e0503a", "#dc9a12", "#2f74c0", "#6a4cc6", "#23845a", "#fffaf0"];
+  const colors = ["#6a3fb5", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"];
   for (let i = 0; i < 90; i++) {
     const c = document.createElement("i");
     c.style.left = `${Math.random() * 100}%`;
@@ -1367,20 +1437,12 @@ async function resume(id) {
   if (S.phase === "setup") goDeal();
   else {
     goPlay();
-    if (isOver()) showSummary();
+    if (isOver()) openStats({ auto: true });
   }
   return true;
 }
 
 async function init() {
-  let theme = store.get("souffleur:theme", "auto");
-  applyTheme(["auto", "light", "dark"].includes(theme) ? theme : "auto");
-  $("theme").addEventListener("click", () => {
-    const order = ["auto", "light", "dark"];
-    theme = order[(order.indexOf(store.get("souffleur:theme", "auto")) + 1) % 3];
-    applyTheme(theme);
-  });
-
   // Configuration
   document.querySelectorAll(".stepper button").forEach((b) =>
     b.addEventListener("click", () => {
@@ -1396,7 +1458,12 @@ async function init() {
   );
   $("start").addEventListener("click", startGame);
   new ResizeObserver(() => layout()).observe($("col-main"));
-  addEventListener("resize", () => (layout(), placePick()));
+  addEventListener("resize", () => {
+    layout();
+    placePick();
+    // La course aux têtes se dessine à la taille de sa case.
+    if (statsData && !$("screen-stats").hidden) renderStatsScreen();
+  });
   $("pick").addEventListener("keydown", pickKeydown);
   document.addEventListener("pointerdown", (e) => {
     if (pick && !e.target.closest("#pick, .opp")) closePick();
@@ -1422,12 +1489,14 @@ async function init() {
   $("undo").addEventListener("click", undo);
   $("undo-2").addEventListener("click", undo);
   $("next-round").addEventListener("click", nextStep);
-  $("show-summary").addEventListener("click", showSummary);
+  $("show-summary").addEventListener("click", () => openStats({ auto: true }));
+  $("live-stats").addEventListener("click", () => openStats());
+  $("st-back").addEventListener("click", () => (S.phase === "setup" ? goDeal() : goPlay()));
+  $("st-next").addEventListener("click", nextStep);
   $("redeal").addEventListener("click", () => {
     const last = [...meta.log].reverse().find((a) => a.t === "round");
     goDeal(last?.body || null);
   });
-  $("summary").addEventListener("close", () => $("summary").returnValue === "next" && nextStep());
 
   let agents = [];
   try {
