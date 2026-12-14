@@ -62,10 +62,24 @@
 
       <section class="grid">
         <div class="panel">
-          <h2>Écart avec counting (évaluation)</h2>
-          <p class="sub">Têtes par manche de l'IA moins celles de counting, à 4 joueurs. Sous 0, l'IA fait mieux.</p>
+          <h2 id="eval-title">Écart avec counting (évaluation)</h2>
+          <p class="sub" id="eval-sub">Têtes par manche de l'IA moins celles de counting, à 4 joueurs. Sous 0, l'IA fait mieux.</p>
           <div class="legend" id="legend-eval"></div>
           <div id="chart-eval"></div>
+        </div>
+        <div class="panel win-only">
+          <h2>Écart de score en fin de partie (évaluation)</h2>
+          <p class="sub">Score final de l'IA moins la moyenne de ses adversaires counting. Sous 0, l'IA finit devant.</p>
+          <div class="legend">
+            <span style="--c:var(--series-1)">Mode réduit</span>
+            <span style="--c:var(--series-2)">Mode complet</span>
+          </div>
+          <div id="chart-scoregap"></div>
+        </div>
+        <div class="panel win-only">
+          <h2>Victoires pendant l'entraînement</h2>
+          <p class="sub">Part des parties d'entraînement gagnées par l'IA, contre un mélange d'adversaires (dont elle-même). Trait fin : brut ; trait épais : moyenne glissante.</p>
+          <div id="chart-trainwin"></div>
         </div>
         <div class="panel">
           <h2>Têtes par manche pendant l'entraînement</h2>

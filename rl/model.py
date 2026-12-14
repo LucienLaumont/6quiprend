@@ -51,18 +51,26 @@ class PolicyValueNet(nn.Module):
         glob = obs[:, :GLOBAL_FEATURES]
         cards = obs[:, CARDS_OFFSET:ROWS_OFFSET].view(b, MAX_CARD, CARD_FEATURES)
         rows = obs[:, ROWS_OFFSET:].view(b, N_ROWS, ROW_FEATURES)
-
         g = self.global_net(glob)
-        hc = self.card_embed(torch.cat([cards, g[:, None].expand(-1, MAX_CARD, -1)], dim=-1))
-        in_hand = cards[..., :1]
+
+        # Seules les cartes en main servent (résumé de la main et scores des cartes jouables) :
+        # on ne calcule que celles-là (≤ 10 au lieu de 104). Résultat identique, ~10× moins de calcul.
+        in_hand_all = cards[..., 0]
+        k = max(int(in_hand_all.sum(1).max().item()), 1)
+        idx = in_hand_all.topk(k, dim=1).indices  # (b, k) : cartes en main d'abord, puis bourrage
+        sel = cards.gather(1, idx[..., None].expand(-1, -1, CARD_FEATURES))
+        in_hand = sel[..., :1]
+        hc = self.card_embed(torch.cat([sel, g[:, None].expand(-1, k, -1)], dim=-1))
         hand = (hc * in_hand).sum(1) / in_hand.sum(1).clamp(min=1.0)
         ctx = torch.cat([hand, g], dim=-1)
 
-        card_logits = self.card_head(torch.cat([hc, ctx[:, None].expand(-1, MAX_CARD, -1)], dim=-1))
+        sel_logits = self.card_head(torch.cat([hc, ctx[:, None].expand(-1, k, -1)], dim=-1)).squeeze(-1)
+        card_logits = torch.full((b, MAX_CARD), -1e9, dtype=obs.dtype, device=obs.device)
+        card_logits = card_logits.scatter(1, idx, sel_logits)
         hr = self.row_embed(torch.cat([rows, g[:, None].expand(-1, N_ROWS, -1)], dim=-1))
         row_logits = self.row_head(torch.cat([hr, ctx[:, None].expand(-1, N_ROWS, -1)], dim=-1))
 
-        logits = torch.cat([card_logits.squeeze(-1), row_logits.squeeze(-1)], dim=-1)
+        logits = torch.cat([card_logits, row_logits.squeeze(-1)], dim=-1)
         logits = logits.masked_fill(~mask, -1e9)
         return logits, self.value_head(ctx).squeeze(-1)
 
@@ -73,9 +81,37 @@ def save_model(model: PolicyValueNet, path: str | Path, **extra) -> None:
     torch.save({"config": model.config, "state_dict": model.state_dict(), **extra}, path)
 
 
-def load_model(path: str | Path, device: str | torch.device = "cpu") -> PolicyValueNet:
+def _upgrade_state_dict(state: dict, model: PolicyValueNet) -> dict:
+    """Adapte un ancien modèle à l'encodage actuel.
+
+    Les nouvelles caractéristiques globales sont ajoutées en fin de vecteur : on complète
+    la première couche par des poids nuls, l'ancien modèle se comporte donc à l'identique.
+    """
+    key = "global_net.0.weight"
+    old = state.get(key)
+    new_shape = model.state_dict()[key].shape
+    if old is not None and old.shape[1] < new_shape[1]:
+        pad = torch.zeros(old.shape[0], new_shape[1] - old.shape[1], dtype=old.dtype, device=old.device)
+        state = {**state, key: torch.cat([old, pad], dim=1)}
+    return state
+
+
+def load_checkpoint(path: str | Path, device: str | torch.device = "cpu") -> tuple[PolicyValueNet, dict]:
+    """Modèle + informations d'entraînement (objectif, récompense...) utiles à la recherche."""
     data = torch.load(path, map_location=device, weights_only=False)
     model = PolicyValueNet(**data["config"]).to(device)
-    model.load_state_dict(data["state_dict"])
+    model.load_state_dict(_upgrade_state_dict(data["state_dict"], model))
     model.eval()
-    return model
+    args = data.get("args") or {}
+    meta = {
+        "episode": args.get("episode", "round"),  # anciens modèles : manches isolées
+        "reward": args.get("reward", "absolute"),
+        "win_bonus": args.get("win_bonus", 0.0) if args.get("episode") == "game" else 0.0,
+        "reward_scale": 0.1,
+        "iteration": data.get("iteration"),
+    }
+    return model, meta
+
+
+def load_model(path: str | Path, device: str | torch.device = "cpu") -> PolicyValueNet:
+    return load_checkpoint(path, device)[0]

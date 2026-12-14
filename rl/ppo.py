@@ -30,6 +30,7 @@ class PPOConfig:
     ent_coef: float = 0.01
     max_grad_norm: float = 0.5
     target_kl: float = 0.03  # arrêt anticipé si la politique bouge trop
+    value_only: bool = False  # échauffement : seule la tête valeur apprend (politique figée)
 
 
 def compute_gae(traj: Trajectory, gamma: float, lam: float) -> tuple[np.ndarray, np.ndarray]:
@@ -88,11 +89,19 @@ def ppo_update(
             ).mean()
             value_loss = ((values - batch["ret"][idx]) ** 2).mean()
             entropy = dist.entropy().mean()
-            loss = policy_loss + cfg.vf_coef * value_loss - cfg.ent_coef * entropy
+            if cfg.value_only:
+                loss = value_loss
+            else:
+                loss = policy_loss + cfg.vf_coef * value_loss - cfg.ent_coef * entropy
 
             optimizer.zero_grad()
             loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
+            if cfg.value_only:
+                # Le tronc est partagé avec la politique : on ne modifie que la tête valeur.
+                for name, p in model.named_parameters():
+                    if not name.startswith("value_head."):
+                        p.grad = None
+            nn.utils.clip_grad_norm_([p for p in model.parameters() if p.grad is not None], cfg.max_grad_norm)
             optimizer.step()
 
             with torch.no_grad():

@@ -97,6 +97,86 @@ def test_collect_rewards_match_penalties(opponents):
         assert all(m[a] for m, a in zip(t.mask, t.action))
 
 
+def test_full_game_relative_rewards_match_final_scores():
+    model = small_model()
+    cfg = RolloutConfig(games=6, players=(3, 4), episode="game", reward="relative", win_bonus=1.0, target_score=30)
+    trajs, stats = collect(model, [CountingAgent()], cfg, random.Random(2), "cpu")
+    assert stats.learner_games == len(trajs) > 0
+    assert 0.0 <= stats.learner_wins <= stats.learner_games
+    # Somme des récompenses = -(écart de score final) × échelle + bonus de victoire centré.
+    expected = -stats.score_gap * cfg.reward_scale + cfg.win_bonus * (stats.learner_wins - stats.chance_wins)
+    assert sum(sum(t.reward) for t in trajs) == pytest.approx(expected, abs=1e-6)
+    assert stats.learner_rounds >= stats.learner_games  # plusieurs manches par partie
+    assert "train_win" in stats.as_dict()
+
+
+def test_legacy_model_loads_with_identical_decisions(tmp_path):
+    from rl.encoding import GAME_FEATURES
+
+    model = small_model()
+    with torch.no_grad():
+        model.global_net[0].weight[:, -GAME_FEATURES:] = 0.0
+    state = {k: v.clone() for k, v in model.state_dict().items()}
+    state["global_net.0.weight"] = state["global_net.0.weight"][:, :-GAME_FEATURES]  # ancien format
+    torch.save({"config": model.config, "state_dict": state}, tmp_path / "old.pt")
+    loaded = load_model(tmp_path / "old.pt")
+    obs, mask, _ = encode(Game(GameConfig(), seed=4).view(1))
+    o, m = torch.from_numpy(obs)[None], torch.from_numpy(mask)[None]
+    model.eval()
+    assert torch.allclose(model(o, m)[0], loaded(o, m)[0])
+
+
+def _reference_forward(model, obs, mask):
+    """Calcul d'origine : les 104 cartes passent dans le réseau."""
+    from rl.encoding import GLOBAL_FEATURES, ROW_FEATURES
+
+    b = obs.shape[0]
+    g = model.global_net(obs[:, :GLOBAL_FEATURES])
+    cards = obs[:, CARDS_OFFSET:ROWS_OFFSET].view(b, 104, CARD_FEATURES)
+    rows = obs[:, ROWS_OFFSET:].view(b, 4, ROW_FEATURES)
+    hc = model.card_embed(torch.cat([cards, g[:, None].expand(-1, 104, -1)], -1))
+    in_hand = cards[..., :1]
+    ctx = torch.cat([(hc * in_hand).sum(1) / in_hand.sum(1).clamp(min=1.0), g], -1)
+    cl = model.card_head(torch.cat([hc, ctx[:, None].expand(-1, 104, -1)], -1)).squeeze(-1)
+    hr = model.row_embed(torch.cat([rows, g[:, None].expand(-1, 4, -1)], -1))
+    rl_ = model.row_head(torch.cat([hr, ctx[:, None].expand(-1, 4, -1)], -1)).squeeze(-1)
+    return torch.cat([cl, rl_], -1).masked_fill(~mask, -1e9), model.value_head(ctx).squeeze(-1)
+
+
+def test_fast_forward_matches_reference():
+    model = small_model().eval()
+    views = []
+    for seed in range(6):
+        game = Game(GameConfig(n_players=4), seed=seed)
+        rng = random.Random(seed)
+        for _ in range(seed):  # mains de tailles différentes dans le même lot
+            game.play_turn({p: rng.choice(game.hands[p]) for p in range(4)}, lambda g, p, c: 0)
+        views.append(game.view(seed % 4))
+    lowest = Game(GameConfig(n_players=2), seed=0)
+    lowest.hands, lowest.rows, lowest.seen = [[5, 60], [7, 70]], [[10], [20], [30], [40]], {10, 20, 30, 40}
+    lowest.submit_cards({0: 5, 1: 70})
+    views.append(lowest.view(0))  # décision de rangée
+    enc = [encode(v) for v in views]
+    obs = torch.from_numpy(np.stack([e[0] for e in enc]))
+    mask = torch.from_numpy(np.stack([e[1] for e in enc]))
+    with torch.no_grad():
+        logits, value = model(obs, mask)
+        ref_logits, ref_value = _reference_forward(model, obs, mask)
+    assert torch.allclose(value, ref_value, atol=1e-5)
+    assert torch.allclose(torch.softmax(logits, -1), torch.softmax(ref_logits, -1), atol=1e-5)
+
+
+def test_value_warmup_freezes_policy():
+    model = small_model()
+    trajs, _ = collect(model, [], RolloutConfig(games=4), random.Random(3), "cpu")
+    cfg = PPOConfig(minibatch=64, epochs=2, value_only=True)
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    ppo_update(model, torch.optim.Adam(model.parameters(), lr=1e-2), build_batch(trajs, cfg, "cpu"), cfg)
+    after = model.state_dict()
+    changed = {k for k in before if not torch.equal(before[k], after[k])}
+    assert changed and all(k.startswith("value_head.") for k in changed)
+
+
 def test_ppo_update_runs():
     model = small_model()
     trajs, _ = collect(model, [], RolloutConfig(games=8), random.Random(1), "cpu")

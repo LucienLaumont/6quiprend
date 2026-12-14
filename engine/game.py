@@ -11,7 +11,6 @@ Le moteur est une machine à états, utilisable aussi bien par l'entraînement
 
 from __future__ import annotations
 
-import copy
 import random
 from dataclasses import dataclass
 from enum import Enum
@@ -94,6 +93,7 @@ class PlayerView:
     round_index: int
     phase: Phase
     pending_card: int | None  # carte trop basse de ce joueur s'il doit choisir une rangée
+    target_score: int = 66  # la partie se termine quand un joueur atteint ce score
 
     @property
     def unseen(self) -> frozenset[int]:
@@ -125,6 +125,42 @@ class Game:
         self._queue: list[tuple[int, int]] = []  # (carte, joueur), triée par carte croissante
         self._pending: _PendingChoice | None = None
         self._start_round()
+
+    @classmethod
+    def from_state(
+        cls,
+        config: GameConfig,
+        hands: list[list[int]],
+        rows: list[list[int]],
+        seen: set[int] | frozenset[int],
+        scores: list[int],
+        round_penalties: list[int],
+        turn: int,
+        round_index: int = 0,
+        seed: int | None = None,
+    ) -> "Game":
+        """Construit une partie en phase « choix des cartes » à partir d'un état donné.
+
+        Sert aux simulations (mains adverses tirées au hasard) et au mode assistant
+        (état d'une vraie partie saisi à la main). La graine fixe les manches suivantes.
+        """
+        game = cls.__new__(cls)
+        game.config = config
+        game.rng = random.Random(seed)
+        game.n_players = config.n_players
+        game.deck = frozenset(deck_cards(config.mode, config.n_players))
+        game.scores = list(scores)
+        game.round_index = round_index
+        game.events = []
+        game.hands = [sorted(h) for h in hands]
+        game.rows = [list(r) for r in rows]
+        game.seen = set(seen)
+        game.round_penalties = list(round_penalties)
+        game.turn = turn
+        game.phase = Phase.CHOOSE_CARDS
+        game._queue = []
+        game._pending = None
+        return game
 
     # --- Manches ----------------------------------------------------------------
 
@@ -266,7 +302,14 @@ class Game:
             round_index=self.round_index,
             phase=self.phase,
             pending_card=pending,
+            target_score=self.config.target_score,
         )
+
+    def total_penalties(self) -> list[int]:
+        """Pénalités cumulées depuis le début de la partie, manche en cours comprise."""
+        if self.phase in (Phase.ROUND_OVER, Phase.GAME_OVER):
+            return list(self.scores)  # la manche terminée est déjà comptée dans les scores
+        return [s + r for s, r in zip(self.scores, self.round_penalties)]
 
     def row_penalty(self, row: int) -> int:
         return sum(BULLHEADS[c] for c in self.rows[row])
@@ -276,5 +319,26 @@ class Game:
         return [p for p, s in enumerate(self.scores) if s == best]
 
     def clone(self) -> "Game":
-        """Copie indépendante (utile pour les simulations)."""
-        return copy.deepcopy(self)
+        """Copie indépendante (utile pour les simulations).
+
+        Copie manuelle, bien plus rapide que copy.deepcopy (qui recopie élément par élément
+        l'état du générateur aléatoire). Les événements passés ne sont pas recopiés.
+        """
+        g = Game.__new__(Game)
+        g.config = self.config
+        g.rng = random.Random()
+        g.rng.setstate(self.rng.getstate())
+        g.n_players = self.n_players
+        g.deck = self.deck
+        g.scores = list(self.scores)
+        g.round_index = self.round_index
+        g.events = []
+        g.hands = [list(h) for h in self.hands]
+        g.rows = [list(r) for r in self.rows]
+        g.seen = set(self.seen)
+        g.round_penalties = list(self.round_penalties)
+        g.turn = self.turn
+        g.phase = self.phase
+        g._queue = list(self._queue)
+        g._pending = _PendingChoice(self._pending.player, self._pending.card) if self._pending else None
+        return g

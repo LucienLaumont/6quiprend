@@ -27,7 +27,9 @@ ROW_ACTION = MAX_CARD  # première action « ramasser une rangée »
 SCORE_SCALE = 66.0
 PENALTY_SCALE = 10.0
 
-GLOBAL_FEATURES = (MAX_PLAYERS - MIN_PLAYERS + 1) + HAND_SIZE + 9
+LEGACY_GLOBAL_FEATURES = (MAX_PLAYERS - MIN_PLAYERS + 1) + HAND_SIZE + 9  # modèles v1/v2
+GAME_FEATURES = 5  # situation de la partie (ajoutées en fin de bloc global)
+GLOBAL_FEATURES = LEGACY_GLOBAL_FEATURES + GAME_FEATURES
 CARD_FEATURES = 19
 ROW_FEATURES = ROW_LIMIT + 4
 CARDS_OFFSET = GLOBAL_FEATURES
@@ -118,7 +120,18 @@ def encode(view: PlayerView) -> tuple[np.ndarray, np.ndarray, list[int]]:
         glob[o + 7] = view.pending_card / MAX_CARD
         glob[o + 8] = BULLHEADS[view.pending_card] / 7.0
 
-    obs = np.concatenate([glob, cards.ravel(), row_feats.ravel()])
+    # Situation de la partie : c'est elle qui permet de jouer pour gagner, pas seulement pour limiter la casse.
+    o = LEGACY_GLOBAL_FEATURES
+    target = float(max(view.target_score, 1))
+    mine = view.scores[view.player]
+    opp_mean = sum(others) / len(others)
+    glob[o] = opp_mean / target
+    glob[o + 1] = max(target - max(view.scores), 0.0) / target  # distance à la fin de partie
+    glob[o + 2] = (mine - opp_mean) / target  # négatif = je mène
+    glob[o + 3] = sum(s < mine for s in others) / len(others)  # part des adversaires devant moi
+    glob[o + 4] = min(view.round_index, 10) / 10.0
+
+    obs =np.concatenate([glob, cards.ravel(), row_feats.ravel()])
 
     mask = np.zeros(N_ACTIONS, dtype=bool)
     if view.pending_card is not None:

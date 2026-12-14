@@ -222,6 +222,22 @@ def test_random_full_games_keep_invariants(mode, n_players):
         assert game.winners() == [p for p, s in enumerate(game.scores) if s == min(game.scores)]
 
 
+def test_total_penalties_is_continuous_across_rounds():
+    rng = random.Random(5)
+    game = Game(GameConfig(n_players=4), seed=5)
+    previous = [0] * 4
+    while game.phase != Phase.GAME_OVER:
+        if game.phase == Phase.ROUND_OVER:
+            assert game.total_penalties() == game.scores
+            game.next_round()
+        game.play_turn(random_card_choices(game, rng), min_penalty_row)
+        totals = game.total_penalties()
+        assert all(t >= p for t, p in zip(totals, previous))
+        previous = totals
+    assert previous == game.scores
+    assert game.view(0).target_score == 66
+
+
 def test_max_rounds_ends_game():
     rng = random.Random(0)
     game = Game(GameConfig(max_rounds=1), seed=0)
