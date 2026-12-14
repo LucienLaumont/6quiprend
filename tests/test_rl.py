@@ -9,7 +9,17 @@ from agents import CountingAgent, make_agent
 from arena import play_game
 from engine import DeckMode, Game, GameConfig, Phase
 from rl.agent import RLAgent
-from rl.encoding import N_ACTIONS, OBS_SIZE, ROW_ACTION, decode, encode, row_order
+from rl.encoding import (
+    CARD_FEATURES,
+    CARDS_OFFSET,
+    N_ACTIONS,
+    OBS_SIZE,
+    ROW_ACTION,
+    ROWS_OFFSET,
+    decode,
+    encode,
+    row_order,
+)
 from rl.model import PolicyValueNet, load_model, save_model
 from rl.ppo import PPOConfig, build_batch, compute_gae, ppo_update
 from rl.rollout import RolloutConfig, Trajectory, collect
@@ -17,7 +27,11 @@ from rl.rollout import RolloutConfig, Trajectory, collect
 
 def small_model():
     torch.manual_seed(0)
-    return PolicyValueNet(hidden=64, layers=2)
+    return PolicyValueNet(hidden=32)
+
+
+def card_features(obs):
+    return obs[CARDS_OFFSET:ROWS_OFFSET].reshape(104, CARD_FEATURES)
 
 
 def test_encode_card_decision():
@@ -28,7 +42,26 @@ def test_encode_card_decision():
     legal = {decode(a, order)[1] for a in np.flatnonzero(mask)}
     assert legal == set(view.hand)
     assert not mask[ROW_ACTION:].any()
-    assert obs[208:312].sum() == len(view.unseen)  # bloc des cartes inconnues
+    cards = card_features(obs)
+    assert set(np.flatnonzero(cards[:, 0]) + 1) == set(view.hand)
+    assert cards[:, 2].sum() == len(view.unseen)
+
+
+def test_card_features_follow_rules():
+    game = Game(GameConfig(n_players=2, mode=DeckMode.FULL), seed=0)
+    game.hands = [[5, 25, 45], [70, 80, 90]]
+    game.rows = [[30], [40, 41, 42, 43, 44], [10], [20]]
+    game.seen = {30, 40, 41, 42, 43, 44, 10, 20}
+    cards = card_features(encode(game.view(0))[0])
+    # 5 est plus basse que toutes les rangées : coût = rangée la moins chère (10, 20 ou 30 : 3 têtes).
+    assert cards[4, 5] == 1 and cards[4, 18] == pytest.approx(0.3)
+    # 25 arrive sur la rangée qui finit par 20 (2e rangée canonique), 1 carte, écart 5.
+    assert cards[24, 5] == 0 and cards[24, 6] == 1 and cards[24, 17] == pytest.approx(0.5)
+    assert cards[24, 12] == pytest.approx(5 / 104)
+    # Cartes inconnues entre 20 et 25 : 21, 22, 23, 24.
+    assert cards[24, 14] == pytest.approx(0.4)
+    # 45 serait la 6e carte de la rangée 40-44.
+    assert cards[44, 10] == 1 and cards[44, 11] == pytest.approx((3 + 5 + 1 + 1 + 1) / 10)
 
 
 def test_encode_row_decision_maps_to_engine_rows():

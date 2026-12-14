@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi de l'entraînement</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+    .controls label { color: var(--text-secondary); }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .tile .k { color: var(--text-secondary); font-size: 12.5px; }
+    .tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; }
+    .tile .d { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
+    .tile .v.better { color: var(--good-text); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 12px; }
+    .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
+    .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--c); margin-right: 6px; vertical-align: middle; }
+    #hints { margin-bottom: 16px; }
+    #hints ul { margin: 6px 0 0; padding-left: 0; list-style: none; }
+    #hints li { display: flex; gap: 8px; padding: 5px 0; }
+    #hints li .ic { flex: none; width: 18px; text-align: center; font-weight: 700; }
+    #hints li.ok .ic { color: var(--good-text); }
+    #hints li.warn .ic { color: var(--warning); }
+    #hints li.info .ic { color: var(--accent); }
+    table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+    th { color: var(--text-secondary); font-weight: 600; }
+    th:first-child, td:first-child { text-align: left; }
+    #table-wrap { overflow-x: auto; margin-top: 12px; display: none; }
+    .empty { padding: 40px; text-align: center; }
+    code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Suivi de l'entraînement</h1>
+    <nav><a href="/">Jouer</a><a href="/training" class="active">Entraînement</a></nav>
+  </header>
+  <main>
+    <div class="controls">
+      <label for="run">Entraînement</label>
+      <select id="run"></select>
+      <span id="status" class="status"></span>
+      <span id="updated" class="muted"></span>
+      <button id="toggle-table" type="button" style="margin-left:auto">Afficher le tableau</button>
+    </div>
+
+    <div id="empty" class="panel empty" style="display:none">
+      Aucun entraînement trouvé. Lance par exemple <code>python -m rl.train --run essai</code>,
+      cette page se mettra à jour automatiquement.
+    </div>
+
+    <div id="content">
+      <section class="tiles" id="tiles"></section>
+
+      <section class="panel" id="hints">
+        <h2>Pistes d'amélioration</h2>
+        <p class="sub">Lecture automatique des courbes : ce sont des indices, pas des certitudes.</p>
+        <ul id="hint-list"></ul>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Écart avec counting (évaluation)</h2>
+          <p class="sub">Têtes par manche de l'IA moins celles de counting, à 4 joueurs. Sous 0, l'IA fait mieux.</p>
+          <div class="legend" id="legend-eval"></div>
+          <div id="chart-eval"></div>
+        </div>
+        <div class="panel">
+          <h2>Têtes par manche pendant l'entraînement</h2>
+          <p class="sub">Contre un mélange d'adversaires (elle-même, anciennes versions, heuristiques). Trait fin : brut ; trait épais : moyenne glissante sur 10 itérations.</p>
+          <div id="chart-train"></div>
+        </div>
+        <div class="panel">
+          <h2>D'où viennent les pénalités ?</h2>
+          <p class="sub">Têtes par manche ramassées en posant une 6e carte, ou en jouant une carte plus basse que toutes les rangées (moyenne glissante).</p>
+          <div class="legend">
+            <span style="--c:var(--series-1)">6e carte</span>
+            <span style="--c:var(--series-2)">Carte trop basse</span>
+          </div>
+          <div id="chart-causes"></div>
+        </div>
+        <div class="panel">
+          <h2>Pénalités par tour</h2>
+          <p class="sub">Têtes ramassées à chaque tour de la manche (moyenne des 10 dernières itérations).</p>
+          <div id="chart-turns"></div>
+        </div>
+        <div class="panel">
+          <h2>Entropie de la politique</h2>
+          <p class="sub">Mesure l'exploration. Si elle chute trop vite, l'IA se fige sur une stratégie et cesse de progresser.</p>
+          <div id="chart-entropy"></div>
+        </div>
+        <div class="panel">
+          <h2>KL : ampleur des mises à jour</h2>
+          <p class="sub">Combien la politique change à chaque itération. Trop haut : instable ; quasi nul : l'apprentissage stagne.</p>
+          <div id="chart-kl"></div>
+        </div>
+        <div class="panel">
+          <h2>Erreur de la valeur</h2>
+          <p class="sub">Erreur du réseau quand il prédit les pénalités à venir. Elle doit baisser puis se stabiliser.</p>
+          <div id="chart-value"></div>
+        </div>
+        <div class="panel">
+          <h2>Débit</h2>
+          <p class="sub">Décisions jouées et apprises par seconde.</p>
+          <div id="chart-speed"></div>
+        </div>
+      </section>
+
+      <div id="table-wrap" class="panel"></div>
+    </div>
+  </main>
+  <script type="module" src="/static/training.js"></script>
+</body>
+</html>

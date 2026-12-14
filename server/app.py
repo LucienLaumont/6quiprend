@@ -1,0 +1,313 @@
+"""Serveur web : jouer contre les IA et obtenir des conseils.
+
+Lancement :
+    python -m server            (puis ouvrir http://127.0.0.1:8000)
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+import threading
+import time
+import uuid
+from dataclasses import asdict
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from agents import AGENT_NAMES, Agent, CountingAgent, make_agent
+from engine import CardPlaced, CardsRevealed, DeckMode, Game, GameConfig, Phase, RoundEnded, RowTaken
+from engine.cards import MAX_PLAYERS, MIN_PLAYERS
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+HUMAN = 0
+
+app = FastAPI(title="Rangées — IA")
+_lock = threading.Lock()
+_sessions: dict[str, "Session"] = {}
+_agent_cache: dict[str, Agent] = {}
+
+
+def available_agents() -> list[str]:
+    models = sorted(ROOT.glob("checkpoints/*/best.pt"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return [f"rl:{p.relative_to(ROOT).as_posix()}" for p in models] + list(AGENT_NAMES)
+
+
+def get_agent(spec: str) -> Agent:
+    """Les joueurs sont sans état : une instance par type suffit."""
+    if spec not in _agent_cache:
+        if spec.startswith("rl:"):
+            spec_path = ROOT / spec[3:]
+            if not spec_path.is_file():
+                raise HTTPException(400, f"Modèle introuvable : {spec[3:]}")
+            _agent_cache[spec] = make_agent(f"rl:{spec_path}")
+        else:
+            try:
+                _agent_cache[spec] = make_agent(spec, seed=0)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
+    return _agent_cache[spec]
+
+
+class Session:
+    def __init__(self, config: GameConfig, opponent: str, advisor: str) -> None:
+        self.game = Game(config)
+        self.opponent = opponent
+        self.advisor = advisor
+        self.cursor = 0  # index du premier événement pas encore envoyé au navigateur
+
+    def opponents(self) -> list[Agent]:
+        return [get_agent(self.opponent) for _ in range(self.game.n_players)]
+
+    def resolve_ai_row_choices(self) -> None:
+        game = self.game
+        while game.phase == Phase.CHOOSE_ROW and game.pending_choice[0] != HUMAN:  # type: ignore[index]
+            player = game.pending_choice[0]  # type: ignore[index]
+            game.choose_row(player, get_agent(self.opponent).choose_row(game.view(player)))
+
+
+def _event_json(event) -> dict:
+    kinds = {CardsRevealed: "revealed", CardPlaced: "placed", RowTaken: "taken", RoundEnded: "round_ended"}
+    data = asdict(event)
+    if isinstance(event, CardsRevealed):
+        data["cards"] = {str(p): c for p, c in event.cards.items()}
+    return {"type": kinds[type(event)], **data}
+
+
+def state_json(sid: str, session: Session) -> dict:
+    game = session.game
+    view = game.view(HUMAN)
+    events = [_event_json(e) for e in game.events[session.cursor :]]
+    session.cursor = len(game.events)
+    pending = game.pending_choice
+    return {
+        "id": sid,
+        "phase": game.phase.value,
+        "n_players": game.n_players,
+        "mode": game.config.mode.value,
+        "target_score": game.config.target_score,
+        "round": game.round_index + 1,
+        "turn": game.turn,
+        "rows": [list(r) for r in game.rows],
+        "hand": list(view.hand),
+        "scores": list(game.scores),
+        "round_penalties": list(game.round_penalties),
+        "pending": {"player": pending[0], "card": pending[1]} if pending else None,
+        "players": ["Toi"] + [f"IA {p}" for p in range(1, game.n_players)],
+        "opponent": session.opponent,
+        "advisor": session.advisor,
+        "winners": game.winners() if game.phase == Phase.GAME_OVER else [],
+        "events": events,
+    }
+
+
+def _session(sid: str) -> Session:
+    if sid not in _sessions:
+        raise HTTPException(404, "Partie introuvable")
+    return _sessions[sid]
+
+
+# --- API ------------------------------------------------------------------------
+
+
+class NewGame(BaseModel):
+    n_players: int = Field(4, ge=MIN_PLAYERS, le=MAX_PLAYERS)
+    mode: DeckMode = DeckMode.REDUCED
+    target_score: int = Field(66, ge=1)
+    opponent: str = "counting"
+    advisor: str = "counting"
+
+
+class PlayCard(BaseModel):
+    card: int
+
+
+class ChooseRow(BaseModel):
+    row: int = Field(ge=0, le=3)
+
+
+@app.get("/api/agents")
+def list_agents() -> dict:
+    return {"agents": available_agents()}
+
+
+@app.post("/api/games")
+def new_game(req: NewGame) -> dict:
+    get_agent(req.opponent)
+    get_agent(req.advisor)
+    sid = uuid.uuid4().hex[:12]
+    config = GameConfig(n_players=req.n_players, mode=req.mode, target_score=req.target_score)
+    with _lock:
+        _sessions[sid] = Session(config, req.opponent, req.advisor)
+        return state_json(sid, _sessions[sid])
+
+
+@app.get("/api/games/{sid}")
+def get_game(sid: str) -> dict:
+    with _lock:
+        return state_json(sid, _session(sid))
+
+
+@app.post("/api/games/{sid}/play")
+def play(sid: str, req: PlayCard) -> dict:
+    with _lock:
+        s = _session(sid)
+        game = s.game
+        if game.phase != Phase.CHOOSE_CARDS:
+            raise HTTPException(409, "Ce n'est pas le moment de jouer une carte")
+        if req.card not in game.hands[HUMAN]:
+            raise HTTPException(400, f"Tu n'as pas la carte {req.card}")
+        ai = s.opponents()
+        choices = {HUMAN: req.card}
+        for p in range(1, game.n_players):
+            choices[p] = ai[p].choose_card(game.view(p))
+        game.submit_cards(choices)
+        s.resolve_ai_row_choices()
+        return state_json(sid, s)
+
+
+@app.post("/api/games/{sid}/row")
+def choose_row(sid: str, req: ChooseRow) -> dict:
+    with _lock:
+        s = _session(sid)
+        if s.game.pending_choice is None or s.game.pending_choice[0] != HUMAN:
+            raise HTTPException(409, "Aucun choix de rangée attendu")
+        s.game.choose_row(HUMAN, req.row)
+        s.resolve_ai_row_choices()
+        return state_json(sid, s)
+
+
+@app.post("/api/games/{sid}/next-round")
+def next_round(sid: str) -> dict:
+    with _lock:
+        s = _session(sid)
+        if s.game.phase != Phase.ROUND_OVER:
+            raise HTTPException(409, "La manche n'est pas terminée")
+        s.game.next_round()
+        return state_json(sid, s)
+
+
+@app.get("/api/games/{sid}/hint")
+def hint(sid: str) -> dict:
+    """Conseil pour le joueur humain : probabilités (IA entraînée) ou coût espéré (counting)."""
+    with _lock:
+        s = _session(sid)
+        view = s.game.view(HUMAN)
+        if view.phase not in (Phase.CHOOSE_CARDS, Phase.CHOOSE_ROW) or (
+            view.phase == Phase.CHOOSE_ROW and view.pending_card is None
+        ):
+            raise HTTPException(409, "Pas de décision à prendre")
+        advisor = get_agent(s.advisor)
+        is_row = view.pending_card is not None
+        if hasattr(advisor, "action_probs"):
+            values = advisor.action_probs(view)  # type: ignore[attr-defined]
+            best = max(values, key=values.get)
+            kind = "probability"
+        elif isinstance(advisor, CountingAgent) and not is_row:
+            values = advisor.card_costs(view)
+            best = advisor.choose_card(view)
+            kind = "expected_penalty"
+        else:
+            best = advisor.choose_row(view) if is_row else advisor.choose_card(view)
+            values = {best: 1.0}
+            kind = "choice"
+        return {
+            "decision": "row" if is_row else "card",
+            "kind": kind,
+            "advisor": s.advisor,
+            "best": best,
+            "values": {str(k): round(float(v), 4) for k, v in values.items()},
+        }
+
+
+# --- Suivi de l'entraînement ------------------------------------------------------
+
+RUNS = ROOT / "checkpoints"
+STALE_SECONDS = 120  # un entraînement « en cours » qui n'écrit plus rien depuis 2 min est considéré arrêté
+
+
+def _run_dir(name: str) -> Path:
+    if not re.fullmatch(r"[\w.-]+", name) or not (RUNS / name).is_dir():
+        raise HTTPException(404, "Entraînement introuvable")
+    return RUNS / name
+
+
+def _read_run_info(run: Path) -> dict:
+    info: dict = {}
+    if (run / "run.json").is_file():
+        try:
+            info = json.loads((run / "run.json").read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            info = {}
+    metrics = run / "metrics.jsonl"
+    legacy = run / "log.csv"
+    source = metrics if metrics.is_file() else legacy if legacy.is_file() else None
+    updated = source.stat().st_mtime if source else run.stat().st_mtime
+    status = info.get("status", "done")
+    if status == "running" and time.time() - updated > STALE_SECONDS:
+        status = "stale"
+    return {
+        "name": run.name,
+        "status": status,
+        "updated": updated,
+        "started": info.get("started"),
+        "device": info.get("device"),
+        "args": info.get("args", {}),
+        "best_gap": info.get("best_gap"),
+        "has_model": (run / "best.pt").is_file(),
+    }
+
+
+def _read_metrics(run: Path) -> list[dict]:
+    metrics = run / "metrics.jsonl"
+    if metrics.is_file():
+        rows = []
+        for line in metrics.read_text(encoding="utf-8").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                break  # ligne en cours d'écriture
+        return rows
+    legacy = run / "log.csv"
+    if legacy.is_file():  # anciens entraînements (avant metrics.jsonl)
+        with legacy.open(newline="", encoding="utf-8") as f:
+            return [{k: float(v) for k, v in r.items() if v not in ("", None)} for r in csv.DictReader(f)]
+    return []
+
+
+@app.get("/api/runs")
+def list_runs() -> dict:
+    if not RUNS.is_dir():
+        return {"runs": []}
+    runs = [_read_run_info(d) for d in RUNS.iterdir() if d.is_dir()]
+    runs.sort(key=lambda r: r["updated"], reverse=True)
+    return {"runs": runs}
+
+
+@app.get("/api/runs/{name}/metrics")
+def run_metrics(name: str, since: int = 0) -> dict:
+    run = _run_dir(name)
+    rows = _read_metrics(run)
+    return {"info": _read_run_info(run), "rows": rows[since:], "next": len(rows)}
+
+
+# --- Pages ----------------------------------------------------------------------
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/training")
+def training() -> FileResponse:
+    return FileResponse(WEB / "training.html")
+
+
+app.mount("/static", StaticFiles(directory=WEB), name="static")

@@ -1,26 +1,24 @@
-"""Transformer la vue d'un joueur en vecteur de nombres pour le réseau de neurones.
+"""Transformer la vue d'un joueur en nombres pour le réseau de neurones.
+
+L'observation est un seul vecteur, découpé par le modèle en trois blocs :
+    - global   : nombre de joueurs, tour, mode, scores, carte en attente...
+    - cartes   : 104 × CARD_FEATURES, une ligne par numéro de carte
+    - rangées  : 4 × ROW_FEATURES, rangées triées par dernière carte croissante
+
+Les caractéristiques par carte décrivent les conséquences directes des règles
+(rangée d'arrivée, écart, cartes inconnues qui peuvent s'intercaler...), pas une
+stratégie : c'est au réseau d'apprendre quoi en faire.
 
 Espace d'actions unique de taille 108 :
     0..103   -> jouer la carte (index + 1)
     104..107 -> ramasser une rangée (dans l'ordre canonique, voir row_order)
-
-Les rangées sont présentées au réseau triées par dernière carte croissante :
-l'ordre dans lequel le moteur les stocke n'a pas de sens pour le jeu.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from engine import (
-    BULLHEADS,
-    HAND_SIZE,
-    MAX_CARD,
-    N_ROWS,
-    ROW_LIMIT,
-    DeckMode,
-    PlayerView,
-)
+from engine import BULLHEADS, HAND_SIZE, MAX_CARD, N_ROWS, ROW_LIMIT, DeckMode, PlayerView
 from engine.cards import MAX_PLAYERS, MIN_PLAYERS
 
 N_ACTIONS = MAX_CARD + N_ROWS
@@ -28,17 +26,17 @@ ROW_ACTION = MAX_CARD  # première action « ramasser une rangée »
 
 SCORE_SCALE = 66.0
 PENALTY_SCALE = 10.0
-ROW_FEATURES = MAX_CARD + ROW_LIMIT + 2  # dernière carte (one-hot), longueur (one-hot), pénalité, dernière carte / 104
 
-_HAND = 0
-_SEEN = _HAND + MAX_CARD
-_UNSEEN = _SEEN + MAX_CARD
-_PENDING = _UNSEEN + MAX_CARD
-_ROWS = _PENDING + MAX_CARD
-_PLAYERS = _ROWS + N_ROWS * ROW_FEATURES
-_TURN = _PLAYERS + (MAX_PLAYERS - MIN_PLAYERS + 1)
-_MISC = _TURN + HAND_SIZE
-OBS_SIZE = _MISC + 5  # mode complet, décision de rangée, mon score, max et min des adversaires
+GLOBAL_FEATURES = (MAX_PLAYERS - MIN_PLAYERS + 1) + HAND_SIZE + 9
+CARD_FEATURES = 19
+ROW_FEATURES = ROW_LIMIT + 4
+CARDS_OFFSET = GLOBAL_FEATURES
+ROWS_OFFSET = CARDS_OFFSET + MAX_CARD * CARD_FEATURES
+OBS_SIZE = ROWS_OFFSET + N_ROWS * ROW_FEATURES
+
+_CARDS = np.arange(1, MAX_CARD + 1)
+_BULLHEADS = np.array([0] + [BULLHEADS[c] for c in range(1, MAX_CARD + 1)], dtype=np.float32)
+_EYE5 = np.eye(ROW_LIMIT, dtype=np.float32)
 
 
 def row_order(rows: tuple[tuple[int, ...], ...]) -> list[int]:
@@ -46,43 +44,87 @@ def row_order(rows: tuple[tuple[int, ...], ...]) -> list[int]:
     return sorted(range(len(rows)), key=lambda i: rows[i][-1])
 
 
-def _cards_index(cards) -> np.ndarray:
-    return np.fromiter(cards, dtype=np.int64) - 1
+def _mask(cards) -> np.ndarray:
+    """Vecteur indexé par numéro de carte (taille 105, l'index 0 est inutilisé)."""
+    m = np.zeros(MAX_CARD + 1, dtype=np.float32)
+    m[np.fromiter(cards, dtype=np.int64)] = 1.0
+    return m
 
 
 def encode(view: PlayerView) -> tuple[np.ndarray, np.ndarray, list[int]]:
     """Renvoie (observation, masque des actions légales, ordre canonique des rangées)."""
-    obs = np.zeros(OBS_SIZE, dtype=np.float32)
-    obs[_HAND + _cards_index(view.hand)] = 1.0
-    obs[_SEEN + _cards_index(view.seen)] = 1.0
-    obs[_UNSEEN + _cards_index(view.unseen)] = 1.0
-
     order = row_order(view.rows)
-    for k, i in enumerate(order):
-        row = view.rows[i]
-        base = _ROWS + k * ROW_FEATURES
-        last = row[-1]
-        obs[base + last - 1] = 1.0
-        obs[base + MAX_CARD + len(row) - 1] = 1.0
-        obs[base + MAX_CARD + ROW_LIMIT] = sum(BULLHEADS[c] for c in row) / PENALTY_SCALE
-        obs[base + MAX_CARD + ROW_LIMIT + 1] = last / MAX_CARD
+    rows = [view.rows[i] for i in order]
+    ends = np.array([r[-1] for r in rows])
+    lengths = np.array([len(r) for r in rows])
+    penalties = np.array([sum(BULLHEADS[c] for c in r) for r in rows], dtype=np.float32)
 
-    obs[_PLAYERS + view.n_players - MIN_PLAYERS] = 1.0
-    obs[_TURN + min(view.turn, HAND_SIZE - 1)] = 1.0
+    hand = _mask(view.hand)
+    seen = _mask(view.seen)
+    unseen = _mask(view.unseen)
+    n_unseen = max(unseen.sum(), 1.0)
+    cum_unseen = np.cumsum(unseen)  # cum_unseen[k] = cartes inconnues <= k
+    opponents = view.n_players - 1
 
+    # Rangée d'arrivée de chaque carte (k = -1 : plus basse que toutes les rangées).
+    k = np.searchsorted(ends, _CARDS, side="left") - 1
+    lowest = k < 0
+    kk = np.where(lowest, 0, k)
+    last = np.where(lowest, 0, ends[kk])
+    between = np.where(lowest, 0.0, cum_unseen[_CARDS - 1] - cum_unseen[last])
+
+    cards = np.zeros((MAX_CARD, CARD_FEATURES), dtype=np.float32)
+    cards[:, 0] = hand[1:]
+    cards[:, 1] = seen[1:]
+    cards[:, 2] = unseen[1:]
+    cards[:, 3] = _CARDS / MAX_CARD
+    cards[:, 4] = _BULLHEADS[1:] / 7.0
+    cards[:, 5] = lowest
+    cards[:, 6:11] = np.where(lowest[:, None], 0.0, _EYE5[lengths[kk] - 1])
+    cards[:, 11] = np.where(lowest, 0.0, penalties[kk]) / PENALTY_SCALE
+    cards[:, 12] = (_CARDS - last) * ~lowest / MAX_CARD
+    cards[:, 13] = between / n_unseen
+    cards[:, 14] = between / 10.0
+    cards[:, 15] = opponents * between / n_unseen  # nb attendu de cartes adverses qui s'intercalent
+    cards[:, 16] = cum_unseen[_CARDS - 1] / n_unseen  # part des inconnues plus basses que la carte
+    cards[:, 17] = (k + 1) / N_ROWS  # rangée d'arrivée (1 à 4), 0 si trop basse
+    cards[:, 18] = lowest * penalties.min() / PENALTY_SCALE
+
+    row_feats = np.zeros((N_ROWS, ROW_FEATURES), dtype=np.float32)
+    next_ends = np.append(ends[1:], MAX_CARD + 1)
+    for i in range(N_ROWS):
+        row_feats[i, : ROW_LIMIT] = _EYE5[lengths[i] - 1]
+        row_feats[i, ROW_LIMIT] = penalties[i] / PENALTY_SCALE
+        row_feats[i, ROW_LIMIT + 1] = ends[i] / MAX_CARD
+        # cartes inconnues qui atterriraient sur cette rangée
+        row_feats[i, ROW_LIMIT + 2] = (cum_unseen[next_ends[i] - 1] - cum_unseen[ends[i]]) / n_unseen
+        row_feats[i, ROW_LIMIT + 3] = float(penalties[i] == penalties.min())
+
+    glob = np.zeros(GLOBAL_FEATURES, dtype=np.float32)
+    o = 0
+    glob[o + view.n_players - MIN_PLAYERS] = 1.0
+    o += MAX_PLAYERS - MIN_PLAYERS + 1
+    glob[o + min(view.turn, HAND_SIZE - 1)] = 1.0
+    o += HAND_SIZE
     others = [s for p, s in enumerate(view.scores) if p != view.player]
-    obs[_MISC] = 1.0 if view.mode == DeckMode.FULL else 0.0
-    obs[_MISC + 2] = view.scores[view.player] / SCORE_SCALE
-    obs[_MISC + 3] = max(others) / SCORE_SCALE
-    obs[_MISC + 4] = min(others) / SCORE_SCALE
+    glob[o] = 1.0 if view.mode == DeckMode.FULL else 0.0
+    glob[o + 1] = 1.0 if view.pending_card is not None else 0.0
+    glob[o + 2] = view.scores[view.player] / SCORE_SCALE
+    glob[o + 3] = max(others) / SCORE_SCALE
+    glob[o + 4] = min(others) / SCORE_SCALE
+    glob[o + 5] = unseen.sum() / MAX_CARD
+    glob[o + 6] = len(view.hand) / HAND_SIZE
+    if view.pending_card is not None:
+        glob[o + 7] = view.pending_card / MAX_CARD
+        glob[o + 8] = BULLHEADS[view.pending_card] / 7.0
+
+    obs = np.concatenate([glob, cards.ravel(), row_feats.ravel()])
 
     mask = np.zeros(N_ACTIONS, dtype=bool)
     if view.pending_card is not None:
-        obs[_PENDING + view.pending_card - 1] = 1.0
-        obs[_MISC + 1] = 1.0
         mask[ROW_ACTION:] = True
     else:
-        mask[_cards_index(view.hand)] = True
+        mask[np.fromiter(view.hand, dtype=np.int64) - 1] = True
     return obs, mask, order
 
 

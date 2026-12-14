@@ -18,7 +18,7 @@ import numpy as np
 import torch
 
 from agents import Agent
-from engine import DeckMode, Game, GameConfig, Phase
+from engine import HAND_SIZE, CardsRevealed, DeckMode, Game, GameConfig, Phase, RowTaken
 
 from .encoding import decode, encode
 from .model import PolicyValueNet
@@ -51,10 +51,27 @@ class RolloutStats:
     learner_rounds: int = 0
     learner_penalty: int = 0
     samples: int = 0
+    # Diagnostic : d'où viennent les pénalités de l'apprenant ?
+    penalty_sixth: int = 0  # en posant la 6e carte d'une rangée
+    penalty_lowest: int = 0  # en jouant une carte plus basse que toutes les rangées
+    takes_sixth: int = 0
+    takes_lowest: int = 0
+    penalty_by_turn: list[int] = field(default_factory=lambda: [0] * HAND_SIZE)
 
     @property
     def mean_penalty(self) -> float:
         return self.learner_penalty / max(self.learner_rounds, 1)
+
+    def as_dict(self) -> dict:
+        n = max(self.learner_rounds, 1)
+        return {
+            "train_penalty": round(self.mean_penalty, 3),
+            "penalty_sixth": round(self.penalty_sixth / n, 3),
+            "penalty_lowest": round(self.penalty_lowest / n, 3),
+            "takes_sixth": round(self.takes_sixth / n, 3),
+            "takes_lowest": round(self.takes_lowest / n, 3),
+            "penalty_by_turn": [round(x / n, 3) for x in self.penalty_by_turn],
+        }
 
 
 @torch.no_grad()
@@ -162,4 +179,18 @@ def collect(
         stats.learner_rounds += 1
         stats.learner_penalty += games[g].round_penalties[p]
         stats.samples += len(t.action)
+    for g, game in enumerate(games):
+        learners = {p for p, a in enumerate(seats[g]) if a == LEARNER}
+        turn = 0
+        for event in game.events:
+            if isinstance(event, CardsRevealed):
+                turn = event.turn
+            elif isinstance(event, RowTaken) and event.player in learners:
+                stats.penalty_by_turn[turn] += event.penalty
+                if event.reason == "sixth":
+                    stats.penalty_sixth += event.penalty
+                    stats.takes_sixth += 1
+                else:
+                    stats.penalty_lowest += event.penalty
+                    stats.takes_lowest += 1
     return list(trajs.values()), stats

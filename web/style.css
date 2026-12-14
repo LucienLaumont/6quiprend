@@ -1,0 +1,135 @@
+/* Styles communs : jeu (index.html) et suivi d'entraînement (training.html). */
+
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface-1: #ffffff;
+  --surface-2: #f3f3f3;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.1);
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --good-text: #006c10;
+  --accent: #257de0;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.1);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --good-text: #53c556;
+    --accent: #338ced;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface-1: #191919;
+  --surface-2: #222222;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.1);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --good-text: #53c556;
+  --accent: #338ced;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+a { color: var(--accent); }
+
+header.top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 24px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+header.top h1 { font-size: 17px; margin: 0; font-weight: 650; }
+header.top nav { margin-left: auto; display: flex; gap: 14px; }
+header.top nav a { text-decoration: none; color: var(--text-secondary); }
+header.top nav a.active { color: var(--text-primary); font-weight: 600; }
+
+main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+
+.panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.panel h2 { font-size: 14px; margin: 0 0 2px; font-weight: 650; }
+.panel .sub { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 10px; }
+
+select, button, input {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.muted { color: var(--text-secondary); }
+
+/* Statut : toujours icône + libellé, jamais la couleur seule. */
+.status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.status .dot { width: 10px; height: 10px; border-radius: 50%; }
+.status.running .dot { background: var(--good); animation: pulse 1.6s infinite; }
+.status.done .dot { background: var(--text-secondary); }
+.status.stale .dot, .status.stopped .dot { background: var(--warning); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+/* Infobulle des graphiques */
+.tooltip {
+  position: fixed;
+  pointer-events: none;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  z-index: 50;
+  display: none;
+  min-width: 140px;
+}
+.tooltip .t-title { font-weight: 650; margin-bottom: 4px; }
+.tooltip .t-row { display: flex; align-items: center; gap: 6px; }
+.tooltip .t-row .sw { width: 10px; height: 3px; border-radius: 2px; }
+.tooltip .t-row .v { margin-left: auto; font-variant-numeric: tabular-nums; padding-left: 12px; }
