@@ -1,18 +1,20 @@
 # IA pour jeu de cartes à rangées (règles du 6 qui prend)
 
 Moteur de jeu, joueurs de référence, IA entraînée par apprentissage par renforcement (PPO en
-self-play), et interface web pour jouer contre l'IA, obtenir des conseils et suivre l'entraînement.
+self-play), conseiller qui simule avant de jouer, et interface web pour jouer contre l'IA, se faire
+conseiller pendant une vraie partie, suivre l'entraînement et consulter les évaluations.
 
 ## Structure
 
 ```
-engine/   règles et état de partie (modes réduit et complet)
-agents/   joueurs de référence : random, smallest_gap, counting
-arena/    tournois pour comparer les joueurs
-rl/       encodage, réseau, collecte self-play, PPO, entraînement, évaluation
-server/   API FastAPI (parties, conseils, suivi des entraînements)
-web/      pages : jeu (/) et tableau de bord d'entraînement (/training)
-tests/    tests (pytest)
+engine/      règles et état de partie (modes réduit et complet)
+agents/      joueurs de référence : random, smallest_gap, counting
+arena/       tournois pour comparer les joueurs
+rl/          encodage, réseau, collecte self-play, PPO, entraînement, conseiller (search.py)
+evaluation/  évaluation sur parties complètes (format duplicate), comparaisons appariées
+server/      API FastAPI (parties, conseils, assistant, entraînements, rapports)
+web/         pages : jeu (/), assistant (/assistant), entraînement (/training), évaluation (/evaluation)
+tests/       tests (pytest)
 ```
 
 ## Modes de jeu
@@ -25,14 +27,50 @@ tests/    tests (pytest)
 ```bash
 python -m pytest                                   # tests
 
-python -m rl.train --run mon-essai --iterations 400  # entraîner (GPU utilisé si disponible)
-python -m rl.evaluate checkpoints/mon-essai/best.pt --games 2000
+# Entraîner (objectif par défaut : gagner la partie ; GPU utilisé si disponible)
+python -m rl.train --run mon-essai --iterations 200 --init checkpoints/cards-v2/best.pt \
+    --value-warmup 10 --lam 0.8 --games 256 --lr 2e-4
 
-python -m server                                   # interface web : http://127.0.0.1:8000
-                                                   # suivi en direct : http://127.0.0.1:8000/training
+python -m server                                   # http://127.0.0.1:8000
 
 python -m arena rl:checkpoints/mon-essai/best.pt counting counting counting --games 500
 ```
 
 Chaque entraînement écrit dans `checkpoints/<run>/` : `metrics.jsonl` (une ligne par itération),
-`run.json` (paramètres et statut), `last.pt` et `best.pt` (meilleure évaluation contre counting).
+`run.json` (paramètres et statut), `last.pt` et `best.pt` (meilleur taux de victoire sur les donnes
+de validation contre counting).
+
+## Joueurs
+
+Partout où un joueur est attendu (arène, évaluation, serveur) :
+
+- `random`, `smallest_gap`, `counting` : joueurs de référence à règles fixes ;
+- `rl:chemin/best.pt` : le réseau seul ;
+- `search:chemin/best.pt?samples=32&top_k=5&horizon=3&margin=1` : le conseiller. Il tire des mains
+  adverses plausibles (seulement à partir de ce qui est visible), simule `horizon` tours pour les
+  `top_k` meilleures cartes du réseau sur `samples` tirages, et ne s'écarte du choix du réseau que
+  si le gain dépasse `margin` erreurs types.
+
+## Évaluation (démontrer la solidité)
+
+```bash
+python -m evaluation rl:checkpoints/mon-essai/best.pt --opponents counting smallest_gap random --deals 200
+python -m evaluation "search:checkpoints/mon-essai/best.pt?margin=1" \
+    --baseline rl:checkpoints/mon-essai/best.pt --deals 200
+```
+
+- **Format duplicate** : chaque donne est rejouée avec le candidat à chaque place, ce qui retire
+  une bonne part de la chance de la distribution.
+- **Intervalles de confiance à 95 %** calculés au niveau des donnes ; p-valeur contre le hasard (1/n).
+- **Comparaison appariée** (`--baseline`) : les deux joueurs jouent les mêmes donnes ; on teste la
+  différence donne par donne.
+- **Donnes séparées** : l'entraînement choisit ses modèles sur les donnes de validation
+  (graine 5 000 000) ; les rapports finaux utilisent les donnes de test (graine 1 000 000), jamais
+  utilisées pour choisir quoi que ce soit.
+
+Les rapports sont écrits dans `reports/` et affichés sur `/evaluation`.
+
+## Assistant de partie réelle
+
+Sur `/assistant` : on saisit sa main et le plateau, puis à chaque tour les cartes révélées. Le
+conseiller n'utilise que l'information visible (sa main, le plateau, les cartes déjà jouées).
