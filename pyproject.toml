@@ -1,0 +1,13 @@
+[project]
+name = "sixqp"
+version = "0.1.0"
+description = "Moteur de jeu et IA par apprentissage par renforcement pour un jeu de cartes à rangées"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
