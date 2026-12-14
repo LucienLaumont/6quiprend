@@ -362,6 +362,7 @@ function render() {
   const over = isOver();
   const turnOn = !anim && S.phase === "choose_cards";
   $("turn-panel").classList.toggle("ghosted", !turnOn);
+  if (!turnOn) closePick();
   $("reveal").hidden = !anim;
   $("round-banner").hidden = !!anim || !over;
   $("redeal").hidden = over;
@@ -535,27 +536,212 @@ function renderOpponents() {
   if (key !== oppKey || oppPrefill) {
     oppKey = key;
     el.innerHTML = "";
+    closePick();
     for (let p = 1; p < S.n_players; p++) {
-      const box = document.createElement("label");
+      const box = document.createElement("div");
       box.className = "opp";
       box.dataset.p = p;
-      box.innerHTML = `${avatar(p)}<span class="txt"><span class="who">${esc(nameOf(p))}</span><input inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" aria-label="Carte révélée par ${esc(nameOf(p))}"></span><span class="peek"><span class="ph"></span></span><span class="why"></span>`;
+      box.style.setProperty("--c", colorOf(p));
+      box.innerHTML = `<button type="button" class="seat" aria-haspopup="dialog" aria-label="Choisir la carte de ${esc(nameOf(p))}"><span class="seat-band"></span><span class="seat-num"></span><span class="seat-corner"></span></button><input type="hidden"><span class="seat-name"><i></i><span class="who">${esc(nameOf(p))}</span><span class="why"></span></span>`;
       const inp = box.querySelector("input");
       if (oppPrefill?.[p] !== undefined) inp.value = oppPrefill[p];
       inp.addEventListener("input", validateOpps);
-      inp.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter") return;
-        e.preventDefault();
-        const all = [...el.querySelectorAll("input")];
-        const next = all.find((x, j) => j > all.indexOf(inp) && !x.value) || all.find((x) => !x.value);
-        if (next) next.focus();
-        else submitTurn();
+      const seat = box.querySelector(".seat");
+      seat.addEventListener("click", () => (pick?.p === p ? closePick(true) : openPick(p)));
+      seat.addEventListener("keydown", (e) => {
+        if (/^\d$/.test(e.key)) {
+          e.preventDefault();
+          openPick(p, e.key);
+        } else if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault();
+          setOpp(p, "");
+        }
       });
       el.appendChild(box);
     }
     oppPrefill = null;
   }
   validateOpps();
+}
+
+// --- Sélecteur de carte adverse (popover) ----------------------------------------------------
+let pick = null; // { p, buf, t }
+const PICK_COLS = 10;
+const oppBox = (p) => $("opponents").querySelector(`.opp[data-p="${p}"]`);
+const oppValue = (p) => parseCards(oppBox(p)?.querySelector("input").value || "")[0];
+
+function setOpp(p, c) {
+  oppBox(p).querySelector("input").value = c ?? "";
+  validateOpps();
+  $("turn-error").textContent = "";
+}
+
+function openPick(p, typed = "") {
+  if (busy || anim || S.phase !== "choose_cards" || !oppBox(p)) return;
+  const pop = $("pick");
+  const known = knownCards();
+  const onBoard = new Set(S.rows.flat());
+  const cur = oppValue(p);
+  const owners = new Map();
+  for (let q = 1; q < S.n_players; q++) {
+    const v = q !== p ? oppValue(q) : undefined;
+    if (v !== undefined) owners.set(v, q);
+  }
+  document.querySelectorAll(".opp.open").forEach((b) => b.classList.remove("open"));
+  oppBox(p).classList.add("open");
+  pick = { p, buf: "", t: 0 };
+  pop.style.setProperty("--c", colorOf(p));
+  pop.setAttribute("aria-label", `Carte jouée par ${nameOf(p)}`);
+  pop.innerHTML = `<div class="pick-head"><i></i><span class="pick-title">Carte de <b>${esc(nameOf(p))}</b></span><span class="pick-typed" aria-live="polite"></span><button type="button" class="pick-x" aria-label="Fermer">×</button></div><div class="pick-grid"></div><div class="pick-foot"><span class="pick-legend"><span><i class="lg mine"></i>ta main</span><span><i class="lg seen"></i>déjà jouée</span>${owners.size ? '<span><i class="lg other"></i>prise par un autre</span>' : ""}</span>${cur !== undefined ? '<button type="button" class="pick-clear">Effacer</button>' : ""}</div>`;
+  const grid = pop.querySelector(".pick-grid");
+  grid.style.setProperty("--cols", PICK_COLS);
+  for (let c = 1; c <= deckSize(); c++) {
+    const t = document.createElement("button");
+    t.type = "button";
+    t.className = "pt";
+    t.dataset.card = c;
+    t.dataset.pen = penOf(c);
+    t.textContent = c;
+    let why = "";
+    if (S.hand.includes(c)) [why, t.className] = ["dans ta main", "pt used mine"];
+    else if (known.has(c)) [why, t.className] = [onBoard.has(c) ? "sur le plateau" : "déjà jouée cette manche", "pt used"];
+    if (why) t.setAttribute("aria-disabled", "true");
+    const q = owners.get(c);
+    if (q !== undefined) {
+      t.classList.add("taken");
+      t.style.setProperty("--tc", colorOf(q));
+      why = `prise par ${nameOf(q)}, la choisir la lui retire`;
+    }
+    if (c === cur) {
+      t.classList.add("cur");
+      t.setAttribute("aria-pressed", "true");
+    }
+    t.title = why ? `${c} : ${why}` : String(c);
+    t.addEventListener("click", () => !t.classList.contains("used") && choosePick(c));
+    grid.appendChild(t);
+  }
+  pop.querySelector(".pick-x").addEventListener("click", () => closePick(true));
+  pop.querySelector(".pick-clear")?.addEventListener("click", () => {
+    setOpp(p, "");
+    closePick(true);
+  });
+  pop.hidden = false;
+  placePick();
+  pop.classList.remove("in");
+  void pop.offsetWidth;
+  pop.classList.add("in");
+  (grid.querySelector(".pt.cur") || pop).focus({ preventScroll: true });
+  setTyped("");
+  if (typed) typeDigit(typed);
+}
+
+function placePick() {
+  if (!pick) return;
+  const pop = $("pick");
+  const seat = oppBox(pick.p)?.querySelector(".seat");
+  pop.classList.toggle("sheet", narrow());
+  if (narrow() || !seat) {
+    pop.style.left = pop.style.top = "";
+    return;
+  }
+  const r = seat.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  const h = pop.offsetHeight;
+  const left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
+  let top = r.top - h - 12;
+  const below = top < 8;
+  if (below) top = clamp(r.bottom + 12, 8, innerHeight - h - 8);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+  pop.style.setProperty("--ax", `${clamp(r.left + r.width / 2 - left, 18, w - 18)}px`);
+  pop.classList.toggle("below", below);
+}
+
+function closePick(refocus = false) {
+  const pop = $("pick");
+  if (!pop || pop.hidden) return;
+  const p = pick?.p;
+  pop.hidden = true;
+  pick = null;
+  document.querySelectorAll(".opp.open").forEach((b) => b.classList.remove("open"));
+  if (refocus && p !== undefined) oppBox(p)?.querySelector(".seat").focus({ preventScroll: true });
+}
+
+function choosePick(c) {
+  const { p } = pick;
+  for (let q = 1; q < S.n_players; q++) if (q !== p && oppValue(q) === c) setOpp(q, "");
+  setOpp(p, c);
+  closePick();
+  // Enchaîne sur le joueur suivant qui n'a pas encore de carte.
+  const n = S.n_players - 1;
+  let next = null;
+  for (let k = 1; k <= n && next === null; k++) {
+    const q = ((p - 1 + k) % n) + 1;
+    if (q !== p && oppValue(q) === undefined) next = q;
+  }
+  if (next !== null) setTimeout(() => !pick && openPick(next), motion.matches ? 0 : 160);
+  else $("submit-turn").focus({ preventScroll: true });
+}
+
+function setTyped(buf) {
+  const el = $("pick").querySelector(".pick-typed");
+  el.textContent = buf || "Tape le numéro ou clique";
+  el.classList.toggle("on", !!buf);
+}
+
+function typeDigit(d) {
+  const now = Date.now();
+  if (now - pick.t > 1500 || pick.buf.length >= 3) pick.buf = "";
+  pick.t = now;
+  let buf = pick.buf + d;
+  if (+buf > deckSize() || +buf < 1) buf = +d >= 1 ? d : "";
+  pick.buf = buf;
+  setTyped(buf);
+  const t = buf && $("pick").querySelector(`.pt[data-card="${+buf}"]`);
+  if (!t) return;
+  t.focus({ preventScroll: true });
+  // Plus aucun numéro plus long possible : on valide directement.
+  if (+buf * 10 > deckSize() && !t.classList.contains("used")) choosePick(+buf);
+}
+
+function pickKeydown(e) {
+  if (!pick) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    return closePick(true);
+  }
+  if (/^\d$/.test(e.key)) {
+    e.preventDefault();
+    return typeDigit(e.key);
+  }
+  if (e.key === "Backspace" || e.key === "Delete") {
+    e.preventDefault();
+    if (pick.buf) {
+      pick.buf = pick.buf.slice(0, -1);
+      setTyped(pick.buf);
+    } else {
+      const p = pick.p;
+      setOpp(p, "");
+      closePick(true);
+    }
+    return;
+  }
+  if (e.key === "Enter" && pick.buf) {
+    e.preventDefault();
+    const t = $("pick").querySelector(`.pt[data-card="${+pick.buf}"]`);
+    if (t && !t.classList.contains("used")) choosePick(+pick.buf);
+    return;
+  }
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -PICK_COLS, ArrowDown: PICK_COLS }[e.key];
+  if (step) {
+    e.preventDefault();
+    const tiles = [...$("pick").querySelectorAll(".pt")];
+    const i = tiles.indexOf(document.activeElement);
+    const j = i < 0 ? 0 : clamp(i + step, 0, tiles.length - 1);
+    tiles[j].focus({ preventScroll: true });
+    pick.buf = "";
+    setTyped("");
+  }
 }
 
 function knownCards() {
@@ -575,21 +761,36 @@ function validateOpps() {
   let firstBad = null;
   boxes.forEach((b, i) => {
     const c = vals[i];
-    let why = "";
+    let why = ""; // phrase complète (message, info-bulle)
+    let short = ""; // libellé court sous la carte
     if (c === undefined) why = null;
-    else if (c < 1 || c > deckSize()) why = `hors paquet (1 à ${deckSize()})`;
-    else if (S.hand.includes(c)) why = "c'est une de tes cartes";
-    else if (known.has(c)) why = "déjà vue cette manche";
-    else if (vals.indexOf(c) !== i) why = "saisie deux fois";
+    else if (c < 1 || c > deckSize()) [why, short] = [`hors paquet (1 à ${deckSize()})`, "hors paquet"];
+    else if (S.hand.includes(c)) [why, short] = ["c'est une de tes cartes", "dans ta main"];
+    else if (known.has(c)) [why, short] = ["déjà vue cette manche", "déjà vue"];
+    else if (vals.indexOf(c) !== i) [why, short] = ["saisie deux fois", "en double"];
     b.classList.toggle("bad", !!why);
     b.classList.toggle("ok", why === "");
-    b.querySelector(".why").textContent = why || "";
-    b.title = why || "";
-    const peek = b.querySelector(".peek");
-    const shown = peek.firstElementChild?.dataset.card;
-    if (c !== undefined && c >= 1 && c <= 104) {
-      if (+shown !== c) peek.replaceChildren(cardEl(c));
-    } else if (shown !== undefined || !peek.firstElementChild) peek.innerHTML = '<span class="ph"></span>';
+    b.dataset.why = why || "";
+    b.querySelector(".why").textContent = short;
+    b.title = why ? `${nameOf(+b.dataset.p)} : ${why}` : nameOf(+b.dataset.p);
+    // L'emplacement devient une carte dès que le numéro existe dans le paquet.
+    const seat = b.querySelector(".seat");
+    seat.querySelector(".seat-num").textContent = c ?? "";
+    const real = c !== undefined && c >= 1 && c <= deckSize();
+    seat.classList.toggle("filled", real);
+    if (real && seat.dataset.card !== String(c)) {
+      const pen = penOf(c);
+      seat.dataset.card = c;
+      seat.dataset.pen = pen;
+      seat.querySelector(".seat-band").innerHTML = '<span class="pip"></span>'.repeat(pen);
+      seat.querySelector(".seat-corner").textContent = pen;
+      seat.classList.remove("pop");
+      void seat.offsetWidth;
+      seat.classList.add("pop");
+    } else if (!real) {
+      delete seat.dataset.card;
+      delete seat.dataset.pen;
+    }
     if (why !== "" && firstBad === null) firstBad = b;
   });
   return firstBad;
@@ -989,8 +1190,11 @@ async function submitTurn() {
   const bad = validateOpps();
   if (bad) {
     const p = +bad.dataset.p;
-    const why = bad.querySelector(".why").textContent;
-    return err(why ? `La carte de ${nameOf(p)} : ${why}.` : `Saisis la carte de ${nameOf(p)}.`, bad.querySelector("input"));
+    const why = bad.dataset.why;
+    bad.classList.remove("shake");
+    void bad.offsetWidth;
+    bad.classList.add("shake");
+    return err(why ? `Carte de ${nameOf(p)} : ${why}.` : `Il manque la carte de ${nameOf(p)}.`, bad.querySelector(".seat"));
   }
   const others = {};
   const plays = [{ p: 0, c: selected }];
@@ -1192,7 +1396,11 @@ async function init() {
   );
   $("start").addEventListener("click", startGame);
   new ResizeObserver(() => layout()).observe($("col-main"));
-  addEventListener("resize", layout);
+  addEventListener("resize", () => (layout(), placePick()));
+  $("pick").addEventListener("keydown", pickKeydown);
+  document.addEventListener("pointerdown", (e) => {
+    if (pick && !e.target.closest("#pick, .opp")) closePick();
+  });
 
   // Donne
   document.querySelectorAll(".tray").forEach((t) => {

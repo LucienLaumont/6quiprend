@@ -161,13 +161,16 @@
                 <div class="hand" id="hand"></div>
               </div>
               <div class="turn-bottom">
+                <div class="dock-label"><span class="eyebrow">Cartes des autres</span><span class="note">Touche une place pour choisir sa carte</span></div>
                 <div class="opponents" id="opponents"></div>
                 <div class="turn-actions">
-                  <button class="btn utility" id="undo" type="button" title="Revenir sur la dernière saisie">↶ Corriger</button>
-                  <button class="btn primary" id="submit-turn" type="button">Révéler le tour</button>
+                  <p class="error turn-error" id="turn-error" role="alert"></p>
+                  <div class="turn-buttons">
+                    <button class="btn utility" id="undo" type="button" title="Revenir sur la dernière saisie">↶ Corriger</button>
+                    <button class="btn primary" id="submit-turn" type="button">Révéler le tour</button>
+                  </div>
                 </div>
               </div>
-              <p class="error turn-error" id="turn-error" role="alert"></p>
             </div>
 
             <div class="reveal" id="reveal" hidden>
@@ -208,6 +211,7 @@
   <dialog class="summary" id="summary">
     <form method="dialog" class="summary-inner" id="summary-body"></form>
   </dialog>
+  <div class="pick" id="pick" role="dialog" tabindex="-1" hidden></div>
   <div class="fx" id="fx" aria-hidden="true"></div>
   <div class="toast" id="toast" role="status" hidden></div>
 
