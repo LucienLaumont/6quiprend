@@ -97,6 +97,7 @@ const GLYPHS = {
   search: "M12 21v-6 M12 15L6 9 M12 15l6-6 M6 9V4 M6 9L3 6 M18 9V4 M18 9l3-3",
 };
 const STAT_NOTE = "4 joueurs, paquet réduit · le hasard gagnerait 25 %";
+const MAIN_MODEL = "long-v1"; // réseau du Réseau et du Stratège (meilleur modèle validé, journal du 16/12)
 let ROSTER = []; // bots proposés : { spec, lv, name, short, desc, stat, speed, glyph, exp }
 const modelOf = (spec) => spec.split("?")[0].split("/").slice(-2, -1)[0] || spec;
 const kindOf = (spec) => (spec.startsWith("search:") ? "search" : spec.startsWith("rl:") ? "rl" : spec);
@@ -104,9 +105,9 @@ const kindOf = (spec) => (spec.startsWith("search:") ? "search" : spec.startsWit
 function buildRoster(agents) {
   const rl = agents.filter((a) => a.startsWith("rl:"));
   const search = agents.filter((a) => a.startsWith("search:"));
-  const mainRl = rl.find((a) => a.includes("/cards-v2/")) || rl[0];
-  const mainSearch = search.find((a) => a.includes("/cards-v2/")) || search[0];
-  const ref = (spec) => spec?.includes("/cards-v2/");
+  const mainRl = rl.find((a) => a.includes(`/${MAIN_MODEL}/`)) || rl[0];
+  const mainSearch = search.find((a) => a.includes(`/${MAIN_MODEL}/`)) || search[0];
+  const ref = (spec) => spec?.includes(`/${MAIN_MODEL}/`);
   const list = [];
   if (agents.includes("random")) list.push({ spec: "random", lv: 1, name: "Le Hasard", short: "Hasard", desc: "Joue une carte au hasard.", speed: "instantané" });
   if (agents.includes("smallest_gap"))
@@ -114,9 +115,9 @@ function buildRoster(agents) {
   if (agents.includes("counting"))
     list.push({ spec: "counting", lv: 3, name: "Le Compteur", short: "Compteur", desc: "Compte les cartes vues, fuit la 6e place.", speed: "instantané", stat: "36 % contre 3 Écarts" });
   if (mainRl)
-    list.push({ spec: mainRl, lv: 4, name: "Le Réseau", short: "Réseau", desc: "Entraîné en jouant contre lui-même.", speed: "rapide", stat: ref(mainRl) ? "53 % contre 3 Compteurs" : null });
+    list.push({ spec: mainRl, lv: 4, name: "Le Réseau", short: "Réseau", desc: "Entraîné en jouant contre lui-même.", speed: "rapide", stat: ref(mainRl) ? "56 % contre 3 Compteurs" : null });
   if (mainSearch)
-    list.push({ spec: mainSearch, lv: 5, name: "Le Stratège", short: "Stratège", desc: "Le Réseau, qui simule 32 suites avant chaque coup.", speed: "≈ 0,5 s / coup", stat: ref(mainSearch) ? "57 % contre 3 Compteurs" : null });
+    list.push({ spec: mainSearch, lv: 5, name: "Le Stratège", short: "Stratège", desc: "Le Réseau, qui simule 32 suites avant chaque coup.", speed: "≈ 0,5 s / coup", stat: ref(mainSearch) ? "58 % contre 3 Compteurs" : null });
   for (const spec of [...rl, ...search]) {
     if (spec === mainRl || spec === mainSearch) continue;
     const m = modelOf(spec);
@@ -387,7 +388,7 @@ function renderAdvisorSelect() {
     `<option value="">Sans conseil</option>` +
     opts.map((b) => `<option value="${esc(b.spec)}">${esc(b.lv ? `${b.name}${b.lv === 5 ? " (le plus fiable)" : ""}` : b.name)}</option>`).join("");
   const keep = setup.advisor === "" || opts.some((b) => b.spec === setup.advisor);
-  $("advisor").value = keep ? setup.advisor : byLevel(5) || byLevel(3) || "";
+  $("advisor").value = keep ? setup.advisor : byLevel(4) || byLevel(5) || byLevel(3) || "";
   setup.advisor = $("advisor").value;
 }
 
@@ -1254,7 +1255,7 @@ async function init() {
   $("presets").querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => applyPreset(PRESETS[+b.dataset.preset].levels)));
   if (!setup.seats.length) setup.seats = [byLevel(3), byLevel(4), byLevel(5)].filter(Boolean);
   setup.players = clamp(setup.players || 4, 2, 10);
-  if (setup.advisor === null) setup.advisor = byLevel(5) || byLevel(3) || "";
+  if (setup.advisor === null) setup.advisor = byLevel(4) || byLevel(5) || byLevel(3) || "";
   renderAdvisorSelect();
   renderSetup();
 

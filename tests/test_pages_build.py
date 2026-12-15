@@ -29,7 +29,7 @@ def test_build_site(tmp_path):
         assert not re.search(r'(href|src)="/(?!6quiprend/)', html), page
     for js in (out / "static").rglob("*.js"):
         assert not re.search(r"""["'`]/static/""", js.read_text(encoding="utf-8")), js
-    for name in ["cards-v2", "victoire-v3"]:
+    for name in ["long-v1", "cards-v2"]:
         assert (out / "data" / "models" / f"{name}.bin").stat().st_size > 0
     reports = json.loads((out / "data" / "reports.json").read_text(encoding="utf-8"))["reports"]
     assert reports and all((out / "data" / "reports" / f"{r['name']}.json").is_file() for r in reports)

@@ -8,7 +8,7 @@ import { gameStats, roundRecord, roundStats } from "./stats.js";
 
 const HUMAN = 0;
 const SEARCH_PARAMS = "samples=32&top_k=5&horizon=3";
-const MODELS = ["victoire-v3", "cards-v2"];
+const MODELS = ["long-v1", "cards-v2"];
 const BASIC = ["random", "smallest_gap", "counting"];
 export const AGENTS = [
   ...MODELS.map((m) => `search:checkpoints/${m}/best.pt?${SEARCH_PARAMS}`),

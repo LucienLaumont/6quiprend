@@ -1,6 +1,102 @@
 {
  "runs": [
   {
+   "name": "long-v2",
+   "status": "stopped",
+   "updated": 1797374344.2544153,
+   "started": "2026-12-15 23:11:41",
+   "device": "cuda",
+   "args": {
+    "run": "long-v2",
+    "iterations": 300,
+    "episode": "game",
+    "reward": "relative",
+    "win_bonus": 1.0,
+    "target": 66,
+    "engine": "sim",
+    "games": 2048,
+    "players": [
+     4
+    ],
+    "modes": [
+     "reduced",
+     "full"
+    ],
+    "self_play_prob": 0.5,
+    "hidden": 128,
+    "lr": 0.0003,
+    "ent_coef": 0.005,
+    "epochs": 4,
+    "lam": 0.8,
+    "gamma": 1.0,
+    "minibatch": 4096,
+    "snapshot_every": 20,
+    "max_snapshots": 5,
+    "eval_every": 10,
+    "eval_rounds": 400,
+    "eval_deals": 200,
+    "eval_workers": null,
+    "init": "checkpoints/long-v1/best.pt",
+    "value_warmup": 0,
+    "seed": 0,
+    "device": "cuda"
+   },
+   "best_gap": null,
+   "best": 0.5302,
+   "objective": "win",
+   "ended": "2026-12-15 23:39:15",
+   "note": null,
+   "has_model": true
+  },
+  {
+   "name": "long-v1",
+   "status": "done",
+   "updated": 1797371307.0706382,
+   "started": "2026-12-15 22:19:08",
+   "device": "cuda",
+   "args": {
+    "run": "long-v1",
+    "iterations": 150,
+    "episode": "game",
+    "reward": "relative",
+    "win_bonus": 1.0,
+    "target": 66,
+    "engine": "sim",
+    "games": 2048,
+    "players": [
+     4
+    ],
+    "modes": [
+     "reduced",
+     "full"
+    ],
+    "self_play_prob": 0.5,
+    "hidden": 128,
+    "lr": 0.0003,
+    "ent_coef": 0.005,
+    "epochs": 4,
+    "lam": 0.8,
+    "gamma": 1.0,
+    "minibatch": 4096,
+    "snapshot_every": 20,
+    "max_snapshots": 5,
+    "eval_every": 10,
+    "eval_rounds": 400,
+    "eval_deals": 200,
+    "eval_workers": null,
+    "init": "checkpoints/cards-v2/best.pt",
+    "value_warmup": 10,
+    "seed": 0,
+    "device": "cuda"
+   },
+   "best_gap": null,
+   "best": 0.4927,
+   "objective": "win",
+   "ended": "2026-12-15 22:48:27",
+   "note": null,
+   "has_model": true
+  },
+  {
    "name": "victoire-v3",
    "status": "stopped",
    "updated": 1797269801.9991827,

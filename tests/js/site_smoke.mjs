@@ -106,7 +106,7 @@ const api = `async (path, body) => {
 const round = await evaluate(`(async () => {
   const api = ${api};
   const { agents } = await api("/api/agents");
-  const stratege = agents.find((a) => a.startsWith("search:") && a.includes("cards-v2"));
+  const stratege = agents.find((a) => a.startsWith("search:") && a.includes("long-v1"));
   let S = await api("/api/games", { n_players: 4, mode: "reduced", target_score: 66, opponents: [stratege, stratege, stratege], advisor: stratege });
   const times = { hint: [], play: [] };
   let hints = 0, rowHints = 0;

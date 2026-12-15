@@ -18,7 +18,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(__file__).resolve().parent / "data"
-MODELS = {"cards-v2": "checkpoints/cards-v2/best.pt", "victoire-v3": "checkpoints/victoire-v3/best.pt"}
+MODELS = {"long-v1": "checkpoints/long-v1/best.pt", "cards-v2": "checkpoints/cards-v2/best.pt"}
 
 
 def export_model(name: str, path: Path, out: Path) -> dict:

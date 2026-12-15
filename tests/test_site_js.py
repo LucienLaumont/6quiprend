@@ -108,7 +108,7 @@ def test_reference_players_match_python(tmp_path):
             assert js["costs"][str(c)] == pytest.approx(cost, abs=1e-12)
 
 
-@pytest.mark.parametrize("name", ["cards-v2", "victoire-v3"])
+@pytest.mark.parametrize("name", ["long-v1", "cards-v2"])
 def test_network_matches_pytorch(tmp_path, name):
     model_path = ROOT / "pages" / "data" / "models" / name
     if not model_path.with_suffix(".bin").is_file():
