@@ -284,3 +284,60 @@ Pas une expérience sur le modèle : un changement d'outil, vérifié avant usag
 Conséquence pour les choix de modèles : la validation pendant l'entraînement passe de 60–80 à
 200 donnes par mode (IC ≈ ±3 points au lieu de ±5), ce que demandent les règles de preuve.
 
+
+## Piste 1 — entraîner plus longtemps (hypothèses écrites avant le lancement)
+
+Question : la recette actuelle a-t-elle encore de la marge ? `cards-v2` n'a vu que 2,4 M décisions
+(27 min), `victoire-v3` 3,3 M. Avec le moteur par lots, on peut lui en donner dix fois plus.
+
+Entraînement `long-v1` :
+
+```bash
+python -m rl.train --run long-v1 --init checkpoints/cards-v2/best.pt --iterations 150 \
+    --value-warmup 10 --lam 0.8 --lr 3e-4 --ent-coef 0.005
+```
+
+Moteur par lots (GPU), 2 048 parties par itération (≈ 30 M décisions au total), objectif victoire
+(récompense relative + bonus de victoire), deux modes, 4 joueurs. Adversaires : `counting` ×2,
+`smallest_gap`, `random` et les 5 dernières versions figées. Validation toutes les 10 itérations sur
+200 donnes par mode (graine 5 000 000), `best-<mode>.pt` gardé pour chaque mode. `--lr 3e-4` au lieu
+de 2e-4 : à 2e-4, l'essai du moteur par lots donnait un KL de 0,001 à 0,002, sous la zone saine.
+Arrêt : règle du protocole (aucun nouveau meilleur pendant 8 évaluations).
+
+- **H10** : `long-v1/best-reduced.pt` (réseau seul) gagne plus souvent que `cards-v2` (réseau seul)
+  en mode réduit.
+- **H11** : `long-v1/best-full.pt` gagne plus souvent que `cards-v2` en mode complet.
+
+Mesure : comparaison appariée, 200 donnes, 3 × `counting`, sur la **seconde validation (graine
+6 000 000)** : la graine 5 000 000 sert à choisir l'itération, donc surestime le candidat retenu.
+Seuil : p < 0,05 après correction de Holm sur H10 et H11. Les donnes de test ne sont pas touchées.
+
+Lecture prévue : si les deux échouent, la recette plafonne ; le gain devra venir d'ailleurs (piste 3,
+le conseiller comme professeur ; ou la ligue d'adversaires). Si l'une réussit, la direction est bonne
+pour ce mode : entraînement plus long, puis spécialisation par mode (étape 2).
+
+### Résultat H10 et H11 — `long-v1` contre `cards-v2` (`reports/validation2-long-v1-*.json`)
+
+Entraînement : 150 itérations, 29,4 M décisions, 29 min (GPU libre, ~25 000 décisions/s).
+Validation pendant l'entraînement (graine 5 000 000) : réduit 52 % → 56 % (record à l'itération 130,
+progression lente mais régulière depuis l'itération 80) ; complet 35 % → 44 % (records aux itérations
+40 et 140, oscillations entre 37 et 44 % entre les deux). Retenus : `best-reduced` (it. 130),
+`best-full` (it. 140).
+
+Seconde validation (graine 6 000 000), 200 donnes, 3 × `counting`, comparaisons appariées :
+
+| Mode | `long-v1` | `cards-v2` | Victoires (apparié) | Écart de score | Têtes/manche |
+|---|---|---|---|---|---|
+| réduit | 58,9 % ± 3,5 | 49,5 % ± 3,6 | **+9,4 ± 4,7 (p = 0,00011)** | −4,1 ± 1,6 (p = 6·10⁻⁷) | −0,53 ± 0,31 |
+| complet | 46,3 % ± 3,5 | 36,4 % ± 3,4 | **+9,9 ± 4,4 (p = 1,1·10⁻⁵)** | −4,2 ± 1,8 (p = 8·10⁻⁶) | −0,52 ± 0,38 |
+
+Holm sur H10 et H11 : p corrigées 0,00011 et 2·10⁻⁵. **H10 et H11 confirmées.**
+
+- Premier gain démontré du réseau seul depuis `cards-v2`, dans les deux modes. Ma prédiction (pas de
+  gain en réduit) était fausse : le gain réduit, petit en validation 1, est net en validation 2.
+- La recette ne plafonnait pas : il lui manquait du volume (10× plus de décisions) et une validation
+  plus précise (200 donnes au lieu de 60–80). En fin d'entraînement, le réduit montait encore et le
+  KL (0,0009) disait une politique presque figée, faute de taux d'apprentissage (décroissance linéaire).
+- Les têtes ramassées pendant l'entraînement ont augmenté (9,9 → 10,9) alors que le niveau contre
+  `counting` montait : les versions figées du pool progressent, c'était un signe de pool plus fort.
+- Pas encore mesuré : les donnes de test, le conseiller construit sur `long-v1`, le classement Elo.
