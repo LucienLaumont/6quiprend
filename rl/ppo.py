@@ -75,6 +75,13 @@ def explained_variance(pred: torch.Tensor, target: torch.Tensor) -> float:
     return float(1.0 - (target - pred).var() / var)
 
 
+def _inputs(batch: dict, idx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Observations et masques d'un mini-lot : stockés (`build_batch`) ou reconstruits (`build_batch_sim`)."""
+    if "states" in batch:
+        return batch["states"].encode(idx)
+    return batch["obs"][idx], batch["mask"][idx]
+
+
 def ppo_update(
     model: PolicyValueNet,
     optimizer: torch.optim.Optimizer,
@@ -82,7 +89,7 @@ def ppo_update(
     cfg: PPOConfig,
 ) -> dict[str, float]:
     model.train()
-    n = batch["obs"].shape[0]
+    n = batch["action"].shape[0]
     adv_all = batch["adv"]
     adv_all = (adv_all - adv_all.mean()) / (adv_all.std() + 1e-8)
     metrics = {"policy_loss": 0.0, "value_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
@@ -94,10 +101,11 @@ def ppo_update(
     updates = 0
     stop = False
     for _ in range(cfg.epochs):
-        perm = torch.randperm(n, device=batch["obs"].device)
+        perm = torch.randperm(n, device=batch["action"].device)
         for start in range(0, n, cfg.minibatch):
             idx = perm[start : start + cfg.minibatch]
-            logits, values = model(batch["obs"][idx], batch["mask"][idx])
+            obs, mask = _inputs(batch, idx)
+            logits, values = model(obs, mask)
             dist = torch.distributions.Categorical(logits=logits)
             logp = dist.log_prob(batch["action"][idx])
             ratio = torch.exp(logp - batch["logp"][idx])

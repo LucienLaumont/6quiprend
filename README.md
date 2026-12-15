@@ -11,7 +11,8 @@ engine/      règles et état de partie (modes réduit et complet)
 agents/      joueurs de référence : random, smallest_gap, counting
 arena/       tournois pour comparer les joueurs
 rl/          encodage, réseau, collecte self-play, PPO, entraînement, conseiller (search.py),
-             simulateur par lots (sim.py : des centaines de parties dans des tenseurs, CPU ou GPU)
+             simulateur par lots (sim.py : des milliers de parties dans des tenseurs, CPU ou GPU),
+             joueurs, collecte et évaluation par lots (sim_agents.py, sim_rollout.py, sim_eval.py)
 evaluation/  évaluation sur parties complètes (format duplicate), comparaisons appariées
 server/      API FastAPI (parties, conseils, assistant, entraînements, rapports)
 web/         pages : accueil (/), jeu (/jouer), assistant (/assistant), entraînement (/training), évaluation (/evaluation)
@@ -54,6 +55,13 @@ python -m server                                   # http://127.0.0.1:8000
 
 python -m arena rl:checkpoints/mon-essai/best.pt counting counting counting --games 500
 ```
+
+Par défaut (`--engine sim`), l'entraînement joue ses parties par milliers dans le simulateur par lots,
+sur la carte graphique : collecte (2 048 parties par itération), mise à jour PPO et évaluation
+(200 donnes de validation par mode) y restent. Les adversaires à règles y décident exactement comme
+leur version de référence, et l'évaluation rejoue les mêmes donnes avec les mêmes résultats que
+`python -m evaluation` (`tests/test_sim_agents.py`, `tests/test_sim_eval.py`). `--engine ref` garde
+l'ancien fonctionnement (moteur Python, une partie à la fois, 128 parties par itération).
 
 Chaque entraînement écrit dans `checkpoints/<run>/` : `metrics.jsonl` (une ligne par itération),
 `run.json` (paramètres et statut), `last.pt` et `best.pt` (meilleur taux de victoire sur les donnes

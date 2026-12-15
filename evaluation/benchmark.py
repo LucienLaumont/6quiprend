@@ -186,7 +186,14 @@ def run_benchmark(
     else:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(play_deal, tasks, chunksize=max(1, deals // (workers * 4))))
+    return summarize(candidate, opponent, n_players, mode, target, results)
 
+
+def summarize(
+    candidate: str, opponent: str, n_players: int, mode: str, target: int, results: list[list[GameRecord]]
+) -> BenchmarkResult:
+    """Indicateurs et intervalles de confiance à partir des parties, groupées par donne."""
+    deals = len(results)
     records = [r for deal in results for r in deal]
     per_deal = lambda key: [mean(getattr(r, key) for r in deal) for deal in results]  # noqa: E731
     win = Metric.from_deals(per_deal("win"))

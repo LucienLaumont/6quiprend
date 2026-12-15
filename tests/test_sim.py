@@ -8,7 +8,7 @@ import torch
 
 from engine import HAND_SIZE, DeckMode, Game, GameConfig, Phase
 from rl.encoding import encode_batch
-from rl.sim import C, Sim
+from rl.sim import C, Sim, engine_shuffle_keys
 
 
 def _load(sim: Sim, games: list[Game]) -> None:
@@ -19,11 +19,13 @@ def _load(sim: Sim, games: list[Game]) -> None:
             sim.hand[b, p, h] = True
         sim.seen[b] = False
         sim.seen[b, list(g.seen)] = True
-        rows = sorted(g.rows, key=lambda r: r[-1])
+        order = sorted(range(len(g.rows)), key=lambda i: g.rows[i][-1])
         sim.rows[b] = 0
-        for j, r in enumerate(rows):
+        for j, i in enumerate(order):
+            r = g.rows[i]
             sim.rows[b, j, : len(r)] = torch.tensor(r)
             sim.rlen[b, j] = len(r)
+            sim.slot[b, j] = i
         sim.scores[b] = torch.tensor(g.scores)
         sim.rpen[b] = torch.tensor(g.round_penalties)
         sim.turn[b] = g.turn
@@ -33,7 +35,7 @@ def _load(sim: Sim, games: list[Game]) -> None:
 
 def _same_view(a, b) -> None:
     assert a.hand == b.hand and a.seen == b.seen and a.deck == b.deck
-    assert sorted(a.rows) == sorted(b.rows)
+    assert a.rows == b.rows  # même ordre que le moteur (places suivies par `slot`)
     assert a.scores == b.scores and a.turn == b.turn and a.round_index == b.round_index
     if a.phase not in (Phase.ROUND_OVER, Phase.GAME_OVER):
         assert a.round_penalties == b.round_penalties
@@ -96,12 +98,29 @@ def test_full_games_match_reference_engine(mode, n_players):
                 _load_one = [g]
                 sub = Sim(1, n_players, mode, deal=False)
                 _load(sub, _load_one)
-                for name in ("hand", "seen", "rows", "rlen", "scores", "rpen", "turn", "round_index", "round_over"):
+                for name in ("hand", "seen", "rows", "rlen", "slot", "scores", "rpen", "turn", "round_index", "round_over"):
                     getattr(sim, name)[b] = getattr(sub, name)[0]
     assert checked_obs > 0
     for b, g in enumerate(games):
         assert sim.scores[b].tolist() == g.scores
         assert sim.winners_share(0)[b].item() == pytest.approx((1 / len(g.winners())) if 0 in g.winners() else 0.0)
+
+
+@pytest.mark.parametrize("mode", [DeckMode.REDUCED, DeckMode.FULL])
+def test_engine_shuffle_keys_reproduce_engine_rounds(mode):
+    config = GameConfig(n_players=4, mode=mode, target_score=500)
+    game = Game(config, seed=77)
+    rng = random.Random(77)
+    sim = Sim(1, 4, mode, deal=False)
+    for _ in range(3):
+        sim.deal(torch.tensor([0]), engine_shuffle_keys(rng, mode, 4)[None])
+        for p in range(4):
+            _same_view(sim.view(0, p), game.view(p))
+        while game.phase == Phase.CHOOSE_CARDS:  # termine la manche pour passer à la suivante
+            game.play_turn({p: game.hands[p][0] for p in range(4)}, lambda g, p, c: 0)
+        game.next_round()
+        sim.scores[0] = torch.tensor(game.scores)
+        sim.round_index[0] = game.round_index - 1
 
 
 def test_deal_is_a_valid_round():

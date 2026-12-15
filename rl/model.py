@@ -15,6 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 from engine import MAX_CARD, N_ROWS
@@ -29,6 +30,22 @@ def _mlp(sizes: list[int], last_activation: bool = True) -> nn.Sequential:
         if i < len(sizes) - 2 or last_activation:
             layers.append(nn.ReLU())
     return nn.Sequential(*layers)
+
+
+def _shared_input(mlp: nn.Sequential, local: torch.Tensor, shared: torch.Tensor) -> torch.Tensor:
+    """mlp(cat([local, shared répété pour chaque élément])) sans construire ce grand tenseur.
+
+    La première couche est linéaire : W·[x ; s] + b = W_x·x + (W_s·s + b). La part commune
+    (W_s·s + b) est calculée une fois par exemple au lieu d'une fois par carte ou par rangée.
+    Mêmes poids, même résultat (à l'arrondi près) ; ~2× moins de calcul pour le réseau.
+    local (b, k, n_local), shared (b, n_shared) -> (b, k, sortie).
+    """
+    first = mlp[0]
+    n_local = local.shape[-1]
+    x = F.linear(local, first.weight[:, :n_local]) + F.linear(shared, first.weight[:, n_local:], first.bias)[:, None]
+    for layer in mlp[1:]:
+        x = layer(x)
+    return x
 
 
 class PolicyValueNet(nn.Module):
@@ -60,15 +77,15 @@ class PolicyValueNet(nn.Module):
         idx = in_hand_all.topk(k, dim=1).indices  # (b, k) : cartes en main d'abord, puis bourrage
         sel = cards.gather(1, idx[..., None].expand(-1, -1, CARD_FEATURES))
         in_hand = sel[..., :1]
-        hc = self.card_embed(torch.cat([sel, g[:, None].expand(-1, k, -1)], dim=-1))
+        hc = _shared_input(self.card_embed, sel, g)
         hand = (hc * in_hand).sum(1) / in_hand.sum(1).clamp(min=1.0)
         ctx = torch.cat([hand, g], dim=-1)
 
-        sel_logits = self.card_head(torch.cat([hc, ctx[:, None].expand(-1, k, -1)], dim=-1)).squeeze(-1)
+        sel_logits = _shared_input(self.card_head, hc, ctx).squeeze(-1)
         card_logits = torch.full((b, MAX_CARD), -1e9, dtype=obs.dtype, device=obs.device)
         card_logits = card_logits.scatter(1, idx, sel_logits)
-        hr = self.row_embed(torch.cat([rows, g[:, None].expand(-1, N_ROWS, -1)], dim=-1))
-        row_logits = self.row_head(torch.cat([hr, ctx[:, None].expand(-1, N_ROWS, -1)], dim=-1))
+        hr = _shared_input(self.row_embed, rows, g)
+        row_logits = _shared_input(self.row_head, hr, ctx)
 
         logits = torch.cat([card_logits, row_logits.squeeze(-1)], dim=-1)
         logits = logits.masked_fill(~mask, -1e9)

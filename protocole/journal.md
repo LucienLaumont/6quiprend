@@ -257,3 +257,30 @@ souvent que le 32/5/3 en mode complet (p < 0,05).
 H8 bis **rejetée** : le gain de la première validation ne se reproduit pas. Sur les deux jeux réunis,
 l'effet est au mieux de l'ordre de +2 à +3 points, non démontré. Décision : le Stratège reste à 32
 tirages. Plus de tirages ne règle pas le problème du conseiller en mode complet.
+
+## 15/12 — Entraînement sur carte graphique (moteur par lots)
+
+Pas une expérience sur le modèle : un changement d'outil, vérifié avant usage.
+
+- `rl.train --engine sim` (par défaut) : collecte, mise à jour PPO et évaluation sur le simulateur
+  par lots, sur GPU. Les décisions de l'apprenant sont gardées en états compacts (~250 octets) et
+  réencodées à la mise à jour. Le réseau calcule une seule fois par décision la part commune à
+  toutes les cartes (mêmes poids, même résultat ; les modèles existants restent valables).
+- Vérifications : `counting` et `smallest_gap` par lots décident comme leur version de référence
+  sur toutes les situations testées (3, 4 et 6 joueurs, deux modes, choix de rangée compris) ;
+  l'évaluation par lots rejoue les mêmes donnes de validation que `run_benchmark` : avec `cards-v2`
+  contre 3 × `counting`, 40 donnes, **160/160 parties identiques dans chaque mode** (56,2 % et
+  33,4 % des deux côtés) ; récompenses, statistiques et avantages identiques à l'ancienne collecte.
+- Vitesse, mesurée **pendant qu'un jeu occupait la carte à ~90 %** (à refaire carte libre) :
+
+| | Ancien (`victoire-v3`) | Par lots (GPU) |
+|---|---|---|
+| Parties par itération | 256 | 2 048 |
+| Décisions de l'apprenant par itération | 23 500 | 198 000 |
+| Durée d'une itération | 27 s | 24 s |
+| Évaluation (donnes × 2 modes) | 80 donnes : 85 s | 200 donnes : 10 s |
+| Décisions par seconde, évaluations comprises | ~1 100 | ~7 800 |
+
+Conséquence pour les choix de modèles : la validation pendant l'entraînement passe de 60–80 à
+200 donnes par mode (IC ≈ ±3 points au lieu de ±5), ce que demandent les règles de preuve.
+

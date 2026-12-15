@@ -11,6 +11,8 @@ Représentation :
     deck   (B, 105)    bool   cartes qui existent dans la partie
     rows   (B, 4, 5)   long   rangées, TOUJOURS triées par dernière carte croissante (0 = vide)
     rlen   (B, 4)      long   longueur des rangées
+    slot   (B, 4)      long   place de chaque rangée dans le moteur de référence (`Game.rows`) :
+                              départage les rangées équivalentes comme les joueurs à règles
     scores (B, P)      long   scores des manches terminées
     rpen   (B, P)      long   têtes ramassées pendant la manche en cours
 Les rangées étant triées, l'indice de rangée est directement celui des actions « ramasser »
@@ -19,6 +21,7 @@ du réseau (même ordre que `encoding.row_order`).
 
 from __future__ import annotations
 
+import random
 from typing import Callable
 
 import torch
@@ -56,6 +59,19 @@ def _const(device: torch.device) -> dict[str, torch.Tensor]:
     return _CONST[key]
 
 
+def engine_shuffle_keys(rng: random.Random, mode: DeckMode | str, n_players: int) -> torch.Tensor:
+    """Clés de mélange (105,) qui reproduisent la prochaine manche de `engine.Game` tirée par `rng`.
+
+    `Game` mélange le paquet trié avec son générateur à chaque manche : avec le générateur d'une
+    partie créée par `Game(config, seed)`, les appels successifs donnent ses manches successives.
+    """
+    cards = sorted(deck_cards(DeckMode(mode), n_players))
+    rng.shuffle(cards)
+    keys = torch.full((C,), 2.0)
+    keys[cards] = torch.arange(len(cards), dtype=torch.float32) / (len(cards) + 1)
+    return keys
+
+
 class Sim:
     def __init__(self, n_games: int, n_players: int, mode: DeckMode | str = DeckMode.REDUCED,
                  target_score: int = 66, device: str | torch.device = "cpu",
@@ -75,6 +91,7 @@ class Sim:
         self.seen = torch.zeros(B, C, dtype=torch.bool, device=dev)
         self.rows = torch.zeros(B, N_ROWS, ROW_LIMIT, dtype=torch.long, device=dev)
         self.rlen = torch.ones(B, N_ROWS, dtype=torch.long, device=dev)
+        self.slot = torch.arange(N_ROWS, device=dev).expand(B, N_ROWS).clone()
         self.scores = torch.zeros(B, P, dtype=torch.long, device=dev)
         self.rpen = torch.zeros(B, P, dtype=torch.long, device=dev)
         self.turn = torch.zeros(B, dtype=torch.long, device=dev)
@@ -101,17 +118,19 @@ class Sim:
         seen = torch.zeros(C, dtype=torch.bool, device=dev)
         seen[list(view.seen)] = True
         sim.seen[:] = seen
-        rows = sorted(view.rows, key=lambda r: r[-1])
-        for j, r in enumerate(rows):
+        order = sorted(range(len(view.rows)), key=lambda i: view.rows[i][-1])
+        for j, i in enumerate(order):
+            r = view.rows[i]
             sim.rows[:, j, : len(r)] = torch.tensor(r, device=dev)
             sim.rlen[:, j] = len(r)
+            sim.slot[:, j] = i
         sim.scores[:] = torch.tensor(view.scores, device=dev)
         sim.rpen[:] = torch.tensor(view.round_penalties, device=dev)
         sim.turn[:] = view.turn
         sim.round_index[:] = view.round_index
         return sim
 
-    _STATE = ("deck", "full", "hand", "seen", "rows", "rlen", "scores", "rpen", "turn",
+    _STATE = ("deck", "full", "hand", "seen", "rows", "rlen", "slot", "scores", "rpen", "turn",
               "round_index", "round_over", "game_over")
 
     @classmethod
@@ -152,11 +171,13 @@ class Sim:
         hand = torch.zeros(m, P, C, dtype=torch.bool, device=self.device)
         hand.scatter_(2, perm[:, : P * HAND_SIZE].view(m, P, HAND_SIZE), True)
         self.hand[games] = hand
-        starts = perm[:, P * HAND_SIZE : P * HAND_SIZE + N_ROWS].sort(dim=1).values
+        # Rangées de départ dans l'ordre du mélange (= places du moteur), puis triées.
+        starts, slot = perm[:, P * HAND_SIZE : P * HAND_SIZE + N_ROWS].sort(dim=1)
         rows = torch.zeros(m, N_ROWS, ROW_LIMIT, dtype=torch.long, device=self.device)
         rows[:, :, 0] = starts
         self.rows[games] = rows
         self.rlen[games] = 1
+        self.slot[games] = slot
         seen = torch.zeros(m, C, dtype=torch.bool, device=self.device)
         seen.scatter_(1, starts, True)
         self.seen[games] = seen
@@ -218,6 +239,7 @@ class Sim:
                 order = self.ends(gl).argsort(dim=1)
                 self.rows[gl] = self.rows[gl].gather(1, order[..., None].expand(-1, -1, ROW_LIMIT))
                 self.rlen[gl] = self.rlen[gl].gather(1, order)
+                self.slot[gl] = self.slot[gl].gather(1, order)
         self.turn[games] += 1
         ended = games[self.turn[games] >= HAND_SIZE]
         if ended.numel():
@@ -336,7 +358,8 @@ class Sim:
 
     def view(self, game: int, player: int, pending: int = 0) -> PlayerView:
         """Vue d'un joueur au format du moteur (tests, joueurs à règles)."""
-        rows = tuple(tuple(int(c) for c in self.rows[game, j, : int(self.rlen[game, j])]) for j in range(N_ROWS))
+        by_slot = sorted(range(N_ROWS), key=lambda j: int(self.slot[game, j]))  # ordre du moteur
+        rows = tuple(tuple(int(c) for c in self.rows[game, j, : int(self.rlen[game, j])]) for j in by_slot)
         if bool(self.game_over[game]):
             phase = Phase.GAME_OVER
         elif bool(self.round_over[game]):

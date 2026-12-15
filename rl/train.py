@@ -13,6 +13,13 @@ et, en objectif victoire, best-<mode>.pt (meilleur modèle pour chaque mode de j
     episode=game  : taux de victoire en parties complètes contre 3 counting (format duplicate,
                     donnes de validation : graines différentes de celles de l'évaluation finale) ;
     episode=round : écart de têtes par manche contre counting.
+
+Moteur (--engine) :
+    sim : parties jouées par milliers à la fois dans le simulateur par lots (`rl.sim`), sur GPU si
+          disponible ; collecte, mise à jour et évaluation restent sur la carte. Par défaut.
+    ref : moteur de référence en Python, une partie à la fois (ancien fonctionnement, lent).
+    Les deux jouent les mêmes règles avec les mêmes adversaires ; l'évaluation rejoue les mêmes
+    donnes de validation et donne les mêmes résultats (tests/test_sim_eval.py).
 """
 
 from __future__ import annotations
@@ -34,6 +41,8 @@ from .evaluate import evaluate
 from .model import PolicyValueNet, load_model, save_model
 from .ppo import PPOConfig, build_batch, ppo_update
 from .rollout import RolloutConfig, collect
+from .sim_eval import benchmark_sim
+from .sim_rollout import build_batch_sim, collect_sim
 
 VALIDATION_SEED = 5_000_000  # donnes de validation (sélection du meilleur modèle)
 
@@ -46,7 +55,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--reward", choices=["relative", "absolute"], default="relative")
     p.add_argument("--win-bonus", type=float, default=1.0)
     p.add_argument("--target", type=int, default=66, help="score de fin de partie")
-    p.add_argument("--games", type=int, default=128, help="épisodes parallèles par itération")
+    p.add_argument("--engine", choices=["sim", "ref"], default="sim", help="sim : par lots (GPU) ; ref : moteur Python")
+    p.add_argument("--games", type=int, default=None, help="épisodes parallèles par itération (sim 2048, ref 128)")
     p.add_argument("--players", type=int, nargs="+", default=[4])
     p.add_argument("--modes", nargs="+", default=["reduced", "full"], choices=[m.value for m in DeckMode])
     p.add_argument("--self-play-prob", type=float, default=0.5)
@@ -56,12 +66,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--epochs", type=int, default=4)
     p.add_argument("--lam", type=float, default=0.95, help="GAE : plus bas = crédit plus local, moins de bruit")
     p.add_argument("--gamma", type=float, default=1.0)
-    p.add_argument("--minibatch", type=int, default=512)
+    p.add_argument("--minibatch", type=int, default=None, help="taille des mini-lots PPO (sim 4096, ref 512)")
     p.add_argument("--snapshot-every", type=int, default=20)
     p.add_argument("--max-snapshots", type=int, default=5)
     p.add_argument("--eval-every", type=int, default=10)
     p.add_argument("--eval-rounds", type=int, default=400, help="episode=round : manches d'évaluation")
-    p.add_argument("--eval-deals", type=int, default=60, help="episode=game : donnes d'évaluation par mode")
+    p.add_argument("--eval-deals", type=int, default=None, help="episode=game : donnes d'évaluation par mode (sim 200, ref 60)")
     p.add_argument("--eval-workers", type=int, default=None)
     p.add_argument("--init", help="checkpoint de départ (reprise d'entraînement)")
     p.add_argument(
@@ -72,25 +82,28 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    return p.parse_args()
+    args = p.parse_args()
+    sim = args.engine == "sim"
+    for name, if_sim, if_ref in (("games", 2048, 128), ("minibatch", 4096, 512), ("eval_deals", 200, 60)):
+        if getattr(args, name) is None:
+            setattr(args, name, if_sim if sim else if_ref)
+    return args
 
 
-def evaluate_games(path: Path, args: argparse.Namespace) -> tuple[dict, float]:
-    """Taux de victoire en parties complètes contre counting ; renvoie (détails, score de sélection)."""
+def evaluate_games(path: Path, args: argparse.Namespace, model: PolicyValueNet | None = None) -> tuple[dict, float]:
+    """Taux de victoire en parties complètes contre counting ; renvoie (détails, score de sélection).
+
+    Moteur sim : le modèle en mémoire est joué par lots sur la carte (mêmes donnes, mêmes résultats).
+    """
     from evaluation import run_benchmark
 
     details = {}
     for mode in args.modes:
-        r = run_benchmark(
-            f"rl:{path.as_posix()}",
-            "counting",
-            n_players=args.players[0],
-            mode=mode,
-            deals=args.eval_deals,
-            target=args.target,
-            seed=VALIDATION_SEED,
-            workers=args.eval_workers,
-        )
+        common = dict(n_players=args.players[0], mode=mode, deals=args.eval_deals, target=args.target, seed=VALIDATION_SEED)
+        if args.engine == "sim" and model is not None:
+            r = benchmark_sim(model, "counting", device=args.device, **common)
+        else:
+            r = run_benchmark(f"rl:{path.as_posix()}", "counting", workers=args.eval_workers, **common)
         details[mode] = {
             "win": round(r.win_rate.mean, 4),
             "win_ci95": round(r.win_rate.ci95, 4),
@@ -141,6 +154,7 @@ def main() -> None:
         "device": str(device),
         "started": time.strftime("%Y-%m-%d %H:%M:%S"),
         "objective": "win" if args.episode == "game" else "heads",
+        "engine": args.engine,
         "args": vars(args),
     }
     _write_json(out / "run.json", run_info)
@@ -159,12 +173,15 @@ def main() -> None:
         return improved
     total_samples = 0
     start = time.perf_counter()
-    print(f"Entraînement '{args.run}' sur {device} ({args.episode}, récompense {args.reward}), sorties dans {out}")
+    print(
+        f"Entraînement '{args.run}' sur {device}, moteur {args.engine} ({args.games} épisodes par itération, "
+        f"{args.episode}, récompense {args.reward}), sorties dans {out}"
+    )
 
     if args.init and args.episode == "game":
         # Point de départ mesuré sur les mêmes donnes : l'entraînement doit faire mieux que ça.
         save_model(model, out / "last.pt", iteration=0, args=vars(args))
-        details, score = evaluate_games(out / "last.pt", args)
+        details, score = evaluate_games(out / "last.pt", args, model)
         row0 = {"iteration": 0, "samples": 0, "eval_games": details, "eval_win": round(score, 4), "baseline": True, "seconds": 0.0}
         with metrics_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row0) + "\n")
@@ -181,9 +198,14 @@ def main() -> None:
                 group["lr"] = lr
 
             t0 = time.perf_counter()
-            trajs, stats = collect(model, heuristics + snapshots, roll_cfg, rng, device)
-            t1 = time.perf_counter()
-            batch = build_batch(trajs, ppo_cfg, device)
+            if args.engine == "sim":
+                roll, stats = collect_sim(model, heuristics + snapshots, roll_cfg, device)
+                t1 = time.perf_counter()
+                batch = build_batch_sim(roll, ppo_cfg)
+            else:
+                trajs, stats = collect(model, heuristics + snapshots, roll_cfg, rng, device)
+                t1 = time.perf_counter()
+                batch = build_batch(trajs, ppo_cfg, device)
             warmup = it <= args.value_warmup
             metrics = ppo_update(model, optimizer, batch, replace(ppo_cfg, value_only=warmup))
             t2 = time.perf_counter()
@@ -214,7 +236,7 @@ def main() -> None:
                 save_model(model, out / "last.pt", iteration=it, args=vars(args))
                 if args.episode == "game":
                     t3 = time.perf_counter()
-                    details, score = evaluate_games(out / "last.pt", args)
+                    details, score = evaluate_games(out / "last.pt", args, model)
                     row["eval_games"] = details
                     row["eval_win"] = round(score, 4)
                     row["eval_seconds"] = round(time.perf_counter() - t3, 1)
