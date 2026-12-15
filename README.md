@@ -10,7 +10,8 @@ conseiller pendant une vraie partie, suivre l'entraînement et consulter les év
 engine/      règles et état de partie (modes réduit et complet)
 agents/      joueurs de référence : random, smallest_gap, counting
 arena/       tournois pour comparer les joueurs
-rl/          encodage, réseau, collecte self-play, PPO, entraînement, conseiller (search.py)
+rl/          encodage, réseau, collecte self-play, PPO, entraînement, conseiller (search.py),
+             simulateur par lots (sim.py : des centaines de parties dans des tenseurs, CPU ou GPU)
 evaluation/  évaluation sur parties complètes (format duplicate), comparaisons appariées
 server/      API FastAPI (parties, conseils, assistant, entraînements, rapports)
 web/         pages : accueil (/), jeu (/jouer), assistant (/assistant), entraînement (/training), évaluation (/evaluation)
@@ -49,7 +50,9 @@ Partout où un joueur est attendu (arène, évaluation, serveur) :
 - `search:chemin/best.pt?samples=32&top_k=5&horizon=3&margin=1` : le conseiller. Il tire des mains
   adverses plausibles (seulement à partir de ce qui est visible), simule `horizon` tours pour les
   `top_k` meilleures cartes du réseau sur `samples` tirages, et ne s'écarte du choix du réseau que
-  si le gain dépasse `margin` erreurs types.
+  si le gain dépasse `margin` erreurs types. Autres options : `device=cuda` (simulations sur GPU),
+  `impl=ref` (ancienne simulation, une partie Python par tirage : référence lente), `oracle=1`
+  (connaît les vraies mains adverses : sert uniquement à mesurer le plafond, jamais en vraie partie).
 
 ## Évaluation (démontrer la solidité)
 
@@ -57,6 +60,13 @@ Partout où un joueur est attendu (arène, évaluation, serveur) :
 python -m evaluation rl:checkpoints/mon-essai/best.pt --opponents counting smallest_gap random --deals 200
 python -m evaluation "search:checkpoints/mon-essai/best.pt?margin=1" \
     --baseline rl:checkpoints/mon-essai/best.pt --deals 200
+```
+
+Avec `--lockstep`, toutes les parties avancent ensemble dans un seul processus : chaque conseiller
+simule toutes ses décisions du tour dans un seul lot. À combiner avec `device=cuda` :
+
+```bash
+python -m evaluation "search:checkpoints/cards-v2/best.pt?device=cuda" --lockstep --seed 5000000
 ```
 
 - **Format duplicate** : chaque donne est rejouée avec le candidat à chaque place, ce qui retire

@@ -6,7 +6,6 @@ Lancement :
 
 from __future__ import annotations
 
-import csv
 import json
 import re
 import threading
@@ -340,9 +339,7 @@ def _read_run_info(run: Path) -> dict:
         except json.JSONDecodeError:
             info = {}
     metrics = run / "metrics.jsonl"
-    legacy = run / "log.csv"
-    source = metrics if metrics.is_file() else legacy if legacy.is_file() else None
-    updated = source.stat().st_mtime if source else run.stat().st_mtime
+    updated = (metrics if metrics.is_file() else run).stat().st_mtime
     status = info.get("status", "done")
     if status == "running" and time.time() - updated > STALE_SECONDS:
         status = "stale"
@@ -372,10 +369,6 @@ def _read_metrics(run: Path) -> list[dict]:
             except json.JSONDecodeError:
                 break  # ligne en cours d'écriture
         return rows
-    legacy = run / "log.csv"
-    if legacy.is_file():  # anciens entraînements (avant metrics.jsonl)
-        with legacy.open(newline="", encoding="utf-8") as f:
-            return [{k: float(v) for k, v in r.items() if v not in ("", None)} for r in csv.DictReader(f)]
     return []
 
 
@@ -425,6 +418,15 @@ def get_report(name: str) -> dict:
     path = REPORTS / f"{name}.json"
     if not re.fullmatch(r"[\w.-]+", name) or not path.is_file():
         raise HTTPException(404, "Rapport introuvable")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/ladder")
+def get_ladder() -> dict:
+    """Classement Elo du pool (python -m evaluation.ladder)."""
+    path = REPORTS / "classement" / "classement.json"
+    if not path.is_file():
+        return {"boards": [], "players": {}}
     return json.loads(path.read_text(encoding="utf-8"))
 
 

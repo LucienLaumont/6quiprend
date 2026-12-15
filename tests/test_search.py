@@ -80,3 +80,58 @@ def test_analysis_reports_paired_gain():
     assert top.gain == 0.0 and top.gain_err == 0.0
     for a in analysis:
         assert abs(a.gain - (a.value - top.value)) < 1e-9
+
+
+def _views_mid_round(n_players, mode, seed, turns):
+    rng = random.Random(seed)
+    g = Game(GameConfig(n_players=n_players, mode=mode), seed=seed)
+    for _ in range(turns):
+        g.play_turn({p: rng.choice(g.hands[p]) for p in range(n_players)}, lambda gm, p, c: 0)
+    return g, [g.view(p) for p in range(n_players)]
+
+
+def test_analyze_many_handles_mixed_decisions_deterministically():
+    views = []
+    for n, mode, seed, turns in [(4, DeckMode.REDUCED, 1, 0), (4, DeckMode.FULL, 2, 6), (3, DeckMode.FULL, 3, 8), (5, DeckMode.REDUCED, 4, 2)]:
+        views += _views_mid_round(n, mode, seed, turns)[1]
+    a = small_agent(samples=4, top_k=3, horizon=4, seed=2).analyze_many(views)
+    b = small_agent(samples=4, top_k=3, horizon=4, seed=2).analyze_many(views)
+    assert len(a) == len(views)
+    for v, x, y in zip(views, a, b):
+        assert [c.card for c in x] == [c.card for c in y]
+        assert len(x) == min(3, len(v.hand)) and {c.card for c in x} <= set(v.hand)
+    assert small_agent(samples=4, top_k=3).choose_cards(views[:4]) and all(
+        c in v.hand for c, v in zip(small_agent(samples=4, top_k=3).choose_cards(views), views)
+    )
+
+
+def test_oracle_uses_true_hands_and_refuses_without_them():
+    g, views = _views_mid_round(4, DeckMode.FULL, 5, 3)
+    oracle = small_agent(samples=3, top_k=2, horizon=2, oracle=True)
+    try:
+        oracle.analyze(views[0])
+        raise AssertionError("l'oracle doit refuser de jouer sans les vraies mains")
+    except ValueError:
+        pass
+    oracle.true_hands = [list(h) for h in g.hands]
+    assert oracle.analyze(views[0])
+
+
+def test_lockstep_benchmark_matches_one_game_at_a_time():
+    from evaluation import run_benchmark
+
+    for mode in ("reduced", "full"):
+        a = run_benchmark("counting", "smallest_gap", 4, mode, deals=6, seed=7, workers=1)
+        b = run_benchmark("counting", "smallest_gap", 4, mode, deals=6, seed=7, lockstep=True)
+        assert [(r.deal, r.seat, r.score, r.win) for r in a.records] == [(r.deal, r.seat, r.score, r.win) for r in b.records]
+
+
+def test_lockstep_with_search_and_oracle(tmp_path):
+    from evaluation import run_benchmark
+
+    path = tmp_path / "m.pt"
+    torch.manual_seed(0)
+    save_model(PolicyValueNet(hidden=16), path, args={"episode": "game", "reward": "relative", "win_bonus": 1.0})
+    for spec in (f"search:{path}?samples=3&top_k=2&horizon=2", f"search:{path}?samples=3&top_k=2&horizon=2&oracle=1"):
+        r = run_benchmark(spec, "counting", 3, "full", deals=2, target=15, seed=0, lockstep=True)
+        assert r.games == 6

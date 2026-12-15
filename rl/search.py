@@ -15,6 +15,13 @@ Pour une décision de carte :
 Le retour est mesuré comme pendant l'entraînement du modèle (récompense absolue ou relative,
 bonus de victoire), sinon la valeur du réseau et les récompenses simulées ne seraient pas comparables.
 Le choix de rangée (carte trop basse) reste confié au réseau.
+
+Les simulations tournent sur le simulateur par lots (`rl.sim`, impl="sim") : toutes les
+répartitions × candidates avancent ensemble. impl="ref" garde l'ancienne version, une partie
+`engine.Game` par simulation (référence, beaucoup plus lente).
+
+oracle=True (mesure uniquement, jamais en vraie partie) : au lieu de tirer les mains adverses,
+le conseiller utilise les vraies, fournies par l'arène dans `true_hands` avant chaque décision.
 """
 
 from __future__ import annotations
@@ -28,8 +35,9 @@ import torch
 
 from engine import Game, GameConfig, Phase, PlayerView
 
-from .encoding import decode, encode_batch
+from .encoding import N_ACTIONS, ROW_ACTION, decode, encode_batch
 from .model import PolicyValueNet, load_checkpoint
+from .sim import C, Sim
 
 
 @dataclass
@@ -55,7 +63,13 @@ class SearchAgent:
         name: str = "search",
         seed: int | None = 0,
         device: str = "cpu",
+        impl: str = "sim",
+        oracle: bool = False,
+        max_views: int = 1024,
+        chunk: int = 32768,
     ) -> None:
+        if impl not in ("sim", "ref"):
+            raise ValueError(f"impl inconnue : {impl}")
         self.model = model.to(device).eval()
         meta = meta or {}
         self.episode = meta.get("episode", "round")
@@ -69,6 +83,11 @@ class SearchAgent:
         self.name = name
         self.device = device
         self.rng = random.Random(seed)
+        self.impl = impl
+        self.oracle = bool(oracle)
+        self.max_views = max_views  # décisions simulées ensemble au plus
+        self.chunk = chunk  # vues encodées ensemble au plus (mémoire)
+        self.true_hands: list[list[int]] | None = None  # oracle : vraies mains, fournies par l'arène
 
     @classmethod
     def from_checkpoint(cls, path: str | Path, **kwargs) -> "SearchAgent":
@@ -144,8 +163,168 @@ class SearchAgent:
 
     def analyze(self, view: PlayerView) -> list[CardAnalysis]:
         """Évalue les cartes candidates ; trié de la meilleure à la moins bonne."""
+        if self.impl == "sim":
+            return self.analyze_many([view])[0]
         prior = self.policy(view)
         candidates = sorted(prior, key=prior.get, reverse=True)[: self.top_k]
+        returns = self._returns_ref(view, candidates)
+        return self._summarize(returns.reshape(self.samples, len(candidates)), candidates, prior)
+
+    def analyze_many(self, views: list[PlayerView], true_hands: list | None = None) -> list[list[CardAnalysis]]:
+        """Plusieurs décisions d'un coup : toutes leurs simulations avancent dans un seul lot
+        (c'est ce qui rend le GPU rentable). true_hands : vraies mains par vue (oracle)."""
+        if not views:
+            return []
+        logits, _, orders = self._forward(views)
+        probs = torch.softmax(logits, dim=-1).cpu().numpy()
+        priors = [{decode(int(a), o)[1]: float(pr[a]) for a in np.flatnonzero(pr > 0)} for pr, o in zip(probs, orders)]
+        cands = [sorted(pr, key=pr.get, reverse=True)[: self.top_k] for pr in priors]
+        out: list[list[CardAnalysis] | None] = [None] * len(views)
+        by_players: dict[int, list[int]] = {}
+        for i, v in enumerate(views):
+            by_players.setdefault(v.n_players, []).append(i)
+        for group in by_players.values():
+            for lo in range(0, len(group), self.max_views):
+                chunk = group[lo : lo + self.max_views]
+                returns = self._returns_sim(
+                    [views[i] for i in chunk],
+                    [cands[i] for i in chunk],
+                    [true_hands[i] for i in chunk] if true_hands is not None else None,
+                )
+                for i, r in zip(chunk, returns):
+                    out[i] = self._summarize(r[:, : len(cands[i])], cands[i], priors[i])
+        return out  # type: ignore[return-value]
+
+    def choose_cards(self, views: list[PlayerView], true_hands: list | None = None) -> list[int]:
+        """Version par lots de choose_card (arène par lots)."""
+        cards: list[int | None] = [v.hand[0] if len(v.hand) == 1 else None for v in views]
+        todo = [i for i, c in enumerate(cards) if c is None]
+        analyses = self.analyze_many([views[i] for i in todo], [true_hands[i] for i in todo] if true_hands else None)
+        for i, a in zip(todo, analyses):
+            cards[i] = self.pick(a)
+        return cards  # type: ignore[return-value]
+
+    # --- Simulation par lots --------------------------------------------------------------
+
+    def _sample_hands(self, view: PlayerView, gen: torch.Generator, true_hands=None) -> torch.Tensor:
+        """(samples, n_players, h) : mains plausibles, la vraie main du joueur à sa place."""
+        n, h, me = view.n_players, len(view.hand), view.player
+        if self.oracle:
+            true_hands = true_hands if true_hands is not None else self.true_hands
+            if true_hands is None or sorted(true_hands[me]) != sorted(view.hand):
+                raise ValueError("Conseiller oracle : vraies mains absentes ou périmées")
+            hands = torch.tensor([sorted(x) for x in true_hands])
+            return hands.expand(self.samples, n, h)
+        pool = torch.tensor(sorted(view.unseen), dtype=torch.long)
+        need = h * (n - 1)
+        if len(pool) < need:
+            raise ValueError(f"État incohérent : {len(pool)} cartes inconnues pour {n - 1} mains de {h} cartes")
+        perm = torch.rand(self.samples, len(pool), generator=gen).argsort(dim=1)[:, :need]
+        opp = pool[perm].view(self.samples, n - 1, h)
+        mine = torch.tensor(sorted(view.hand)).expand(self.samples, 1, h)
+        return torch.cat([opp[:, :me], mine, opp[:, me:]], dim=1)
+
+    @torch.no_grad()
+    def _sample_sim(self, sim: Sim, games, players, u, pending=None) -> torch.Tensor:
+        """Action du réseau par inversion de la fonction de répartition (nombres aléatoires communs).
+        Par morceaux, pour borner la mémoire sur les très gros lots."""
+        out = []
+        for lo in range(0, games.numel(), self.chunk):
+            sl = slice(lo, lo + self.chunk)
+            obs, mask = sim.encode(games[sl], players[sl], None if pending is None else pending[sl])
+            logits, _ = self.model(obs, mask)
+            cdf = torch.softmax(logits, dim=-1).cumsum(dim=-1)
+            total = cdf[:, -1:]
+            x = torch.minimum(u[sl, None].to(cdf.dtype) * total, total * (1 - 1e-6))
+            out.append(torch.searchsorted(cdf, x, right=True).squeeze(1).clamp(max=N_ACTIONS - 1))
+        return torch.cat(out)
+
+    @torch.no_grad()
+    def _values_sim(self, sim: Sim, games, players) -> torch.Tensor:
+        out = []
+        for lo in range(0, games.numel(), self.chunk):
+            obs, mask = sim.encode(games[lo : lo + self.chunk], players[lo : lo + self.chunk])
+            out.append(self.model(obs, mask)[1])
+        return torch.cat(out)
+
+    @torch.no_grad()
+    def _returns_sim(self, views: list[PlayerView], cands: list[list[int]], true_hands=None) -> list[np.ndarray]:
+        """Retours simulés (samples, top_k) pour chaque vue (même nombre de joueurs).
+
+        Parties rangées par (vue, tirage, candidate) : partie b -> tirage global b // K.
+        Une vue qui a moins de K candidates répète la dernière (colonnes ignorées ensuite).
+        """
+        V, n, K, S = len(views), views[0].n_players, max(len(c) for c in cands), self.samples
+        dev = torch.device(self.device)
+        gen = torch.Generator().manual_seed(self.rng.getrandbits(63))
+        sims = [
+            Sim.from_view(v, self._sample_hands(v, gen, true_hands[i] if true_hands else None), dev)
+            for i, v in enumerate(views)
+        ]
+        sim = Sim.cat(sims).repeat_interleave(K)
+        B = V * S * K
+        ar = torch.arange(B, device=dev)
+        sample_of = ar // K
+        me = torch.tensor([v.player for v in views], device=dev).repeat_interleave(S * K)
+        padded = torch.tensor([c + [c[-1]] * (K - len(c)) for c in cands], device=dev)  # (V, K)
+        cand = padded[ar // (S * K), ar % K]
+        players = torch.arange(n, device=dev)
+        returns = torch.zeros(B, dtype=torch.float64, device=dev)
+        totals = sim.total_penalties().clone()
+        alive = torch.ones(B, dtype=torch.bool, device=dev)
+
+        def rand(*shape):
+            return torch.rand(*shape, generator=gen).to(dev)
+
+        for step in range(self.horizon):
+            idx = alive.nonzero().squeeze(1)
+            if idx.numel() == 0:
+                break
+            m = idx.numel()
+            u = rand(V * S, n)  # un tirage par (répartition, joueur), partagé par les candidates
+            gs = idx.repeat_interleave(n)
+            ps = players.repeat(m)
+            if step == 0:  # le joueur lui-même joue la candidate : inutile de faire décider le réseau
+                keep = ps != me[gs]
+                gs, ps = gs[keep], ps[keep]
+            cards = cand[idx, None].repeat(1, n)
+            acts = self._sample_sim(sim, gs, ps, u[sample_of[gs], ps]) + 1
+            pos = torch.searchsorted(idx, gs)
+            cards[pos, ps] = acts
+
+            def chooser(g, p, c):
+                ur = rand(V * S)
+                return self._sample_sim(sim, g, p, ur[sample_of[g]], pending=c) - ROW_ACTION
+
+            sim.play(cards, idx, chooser)
+            new = sim.total_penalties()
+            deltas = (new - totals)[idx].double()
+            totals = new.clone()
+            mine = deltas.gather(1, me[idx, None]).squeeze(1)
+            if self.reward == "relative":
+                rel = mine - (deltas.sum(1) - mine) / (n - 1)
+            else:
+                rel = mine
+            returns[idx] -= rel * self.reward_scale
+            over = sim.game_over[idx]
+            ended = idx[over | sim.round_over[idx]] if self.episode != "game" else idx[over]
+            if self.win_bonus and bool(over.any()):
+                go = idx[over]
+                returns[go] += self.win_bonus * (sim.winners_share(me)[go].double() - 1 / n)
+            alive[ended] = False
+            if self.episode == "game":
+                nr = idx[sim.round_over[idx]]
+                if nr.numel():  # nouvelle distribution, la même pour toutes les candidates d'un tirage
+                    sim.deal(nr, rand(V * S, C)[sample_of[nr]])
+
+        idx = alive.nonzero().squeeze(1)
+        if idx.numel():
+            returns[idx] += self._values_sim(sim, idx, me[idx]).double()
+        return list(returns.view(V, S, K).cpu().numpy())
+
+    # --- Simulation de référence (une partie engine.Game par simulation) ------------------
+
+    def _returns_ref(self, view: PlayerView, candidates: list[int]) -> np.ndarray:
         me = view.player
         n_cand = len(candidates)
 
@@ -212,7 +391,9 @@ class SearchAgent:
             for i, v in zip(idx, values):
                 returns[i] += float(v)
 
-        per_cand = returns.reshape(self.samples, n_cand)
+        return returns
+
+    def _summarize(self, per_cand: np.ndarray, candidates: list[int], prior: dict[int, float]) -> list[CardAnalysis]:
         root = np.sqrt(self.samples)
 
         def err(x: np.ndarray) -> float:

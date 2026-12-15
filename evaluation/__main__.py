@@ -35,6 +35,11 @@ def main() -> None:
     parser.add_argument("--target", type=int, default=66)
     parser.add_argument("--seed", type=int, default=TEST_SEED)
     parser.add_argument("--workers", type=int, default=None)
+    parser.add_argument(
+        "--lockstep",
+        action="store_true",
+        help="toutes les parties avancent ensemble (conseillers simulés en un seul lot ; avec search:...?device=cuda)",
+    )
     parser.add_argument("--name", help="nom du rapport (par défaut : dérivé du candidat)")
     args = parser.parse_args()
 
@@ -63,7 +68,8 @@ def main() -> None:
         for n in args.players:
             for mode in args.modes:
                 run = lambda who: run_benchmark(  # noqa: E731
-                    who, opponent, n, mode, args.deals, args.target, seed=args.seed, workers=args.workers
+                    who, opponent, n, mode, args.deals, args.target, seed=args.seed, workers=args.workers,
+                    lockstep=args.lockstep,
                 )
                 r = run(args.candidate)
                 print(r.summary(), flush=True)

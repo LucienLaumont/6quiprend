@@ -119,3 +119,78 @@ environ +5 points (mesures non appariées).
 - H5 non testée.
 
 Synthèse : [rapport-2026-12-14.md](rapport-2026-12-14.md).
+
+---
+
+# Phase 2 (voir [README](README.md#phase-2--vers-un-modèle-très-fort-expert-iteration))
+
+## 15/12 — Ménage
+
+Supprimés de `checkpoints/` (archivés dans `archives/anciens-modeles-2026-12-14.zip`, hors git) :
+`smoke`, `tune-lr1e3-mb512` (ancienne architecture, plus chargeable), `cards-v1`, `victoire-v1`,
+`victoire-v2`. Restent `cards-v2` (champion) et `victoire-v3` (test final n° 1).
+
+## Étapes A et B — hypothèses (écrites avant les mesures)
+
+Donnes de validation (graine 5 000 000), 4 joueurs, 3 × `counting`, comparaisons appariées.
+
+- H6 (étape A) : le conseiller réécrit sur le moteur par lots (`cards-v2`, 32/5/3) ne diffère pas
+  significativement de l'ancien (même algorithme, seuls les tirages aléatoires changent).
+- H7 (étape B) : le conseiller oracle gagne plus souvent que le conseiller normal dans les deux modes.
+  Prédiction : l'écart est plus grand en mode complet, où 60 cartes non distribuées rendent les
+  mains adverses bien plus incertaines.
+
+### Résultat H7 — plafond de l'information cachée (`reports/validation-oracle.json`)
+
+Conseiller `cards-v2` 32/5/3, oracle contre normal, 3 × `counting`, 200 donnes de validation par mode,
+arène par lots sur GPU (`--lockstep`, `device=cuda`).
+
+| Mode | Oracle | Conseiller | Différence appariée |
+|---|---|---|---|
+| réduit | 58,2 % ± 3,4 | 57,4 % ± 3,4 | +0,8 ± 4,7 (p = 0,74) |
+| complet | 60,2 % ± 3,6 | 33,9 % ± 3,3 | **+26,3 ± 5,0 (p = 4·10⁻²⁵)** ; écart de score −13,8 ; têtes/manche −2,7 |
+
+- H7 **confirmée en mode complet, rejetée en mode réduit**. La prédiction (écart plus grand en complet)
+  est confirmée, bien au-delà de l'attendu.
+- Lecture : en mode réduit, les cartes inconnues sont exactement les mains adverses ; seule leur
+  répartition est cachée, et elle ne vaut presque rien. En mode complet, 60 des 90 cartes inconnues
+  ne sont pas en jeu : savoir lesquelles le sont change tout. Avec cette information, le conseiller
+  joue aussi bien en complet qu'en réduit (60 % contre 58 %).
+- Attention : c'est un **plafond**. Une vraie partie ne révèle pas les mains ; seule une partie de
+  cette information se déduit des cartes que les adversaires choisissent de jouer.
+
+**Décision (règle de l'étape B)** : en mode complet, la déduction des mains adverses devient la
+priorité de l'étape C. En mode réduit, elle ne l'est pas : le retard du conseiller vient d'ailleurs
+(modèle des adversaires, horizon), à explorer en premier.
+
+### Résultat H6 — nouveau conseiller contre ancien (`reports/validation-moteur-par-lots.json`)
+
+`cards-v2` 32/5/3, simulateur par lots (`impl=sim`) contre l'ancienne simulation (`impl=ref`),
+3 × `counting`, 200 donnes de validation par mode, processus CPU.
+
+| Mode | Nouveau | Ancien | Différence appariée |
+|---|---|---|---|
+| réduit | 57,9 % ± 3,6 | 53,6 % ± 3,5 | +4,3 ± 4,7 (p = 0,07) |
+| complet | 33,8 % ± 3,4 | 36,6 % ± 3,3 | −2,8 ± 4,6 (p = 0,24) |
+
+- H6 **confirmée** : aucune différence significative, écarts de signes opposés (bruit). La version GPU
+  par lots de H7 donne les mêmes niveaux (57,4 % et 33,9 %).
+- Vitesse : 16 ms par décision en arène par lots sur GPU, contre 185 ms pour l'ancienne version
+  (×11, sur seulement 80 parties simultanées et CPU chargé). **Étape A validée.**
+- Niveau réel du conseiller sur 200 donnes : ≈ 55 à 58 % en réduit, ≈ 34 à 37 % en complet. Les
+  mesures précédentes sur 100 donnes (≈ 62 % et 39 %) étaient optimistes.
+
+## Classement Elo — premier pool
+
+`python -m evaluation.ladder` : 6 joueurs, 15 tables × 20 donnes × 4 places par mode.
+
+Mode réduit (1 200 parties) : `conseiller-v2` 1296 [1262 ; 1330], `reseau-victoire-v3` 1202 [1160 ; 1244],
+`reseau-v2` 1196 [1173 ; 1219], `counting` 1000 (ancre), `smallest_gap` 965 [932 ; 996], `random` 408 [334 ; 474].
+
+Mode complet (1 200 parties) : `reseau-victoire-v3` 1144 [1120 ; 1173], `reseau-v2` 1117 [1097 ; 1146],
+`conseiller-v2` 1112 [1092 ; 1137], `counting` 1000 (ancre), `smallest_gap` 960 [934 ; 986], `random` 411 [346 ; 466].
+
+Lecture : en réduit, le conseiller domine les réseaux seuls (≈ +95 Elo) ; en complet, il ne leur
+apporte **rien**. C'est cohérent avec H7 : en complet, il simule des adversaires qui tiennent des cartes
+qui ne sont pas en jeu, et sa réflexion perd sa valeur. La déduction des mains en mode complet est
+donc la condition pour que le conseiller (et l'expert iteration qui s'appuie sur lui) serve dans ce mode.

@@ -2,8 +2,8 @@
 // À gauche la liste des entraînements (ouvrir, cocher pour superposer) ; à droite l'entraînement ouvert
 // (d'abord son meilleur score et sa progression, puis quelques faits et alertes), les courbes détaillées des
 // entraînements cochés, et leurs réglages côte à côte.
-// Trois générations de journaux coexistent : log.csv (têtes par manche), metrics.jsonl « têtes » (eval) et
-// metrics.jsonl « victoire » (eval_games) ; on lit chacune avec la mesure qu'elle contient.
+// Deux générations de journaux coexistent : metrics.jsonl « têtes » (eval) et metrics.jsonl « victoire »
+// (eval_games) ; on lit chacune avec la mesure qu'elle contient.
 
 import { $, esc, COLORS, MODES, num, pct, signed, compact, duration, HEAD, lineChart, barChart, hoverFocus, setFocus } from "/static/dash.js";
 
@@ -289,11 +289,7 @@ function chartSpecs() {
         title: "Écart de têtes avec les Compteurs",
         sub: "Par manche. Sous 0, l'IA fait mieux.",
         modes: true,
-        // anciens journaux : seulement la moyenne des deux modes
-        series: [
-          ...seriesFor(heads.filter((n) => rowsOf(n).some((r) => r.eval)), (r, m) => r.eval?.[m]?.gap, { perMode: true }),
-          ...heads.filter((n) => !rowsOf(n).some((r) => r.eval)).map((n) => ({ key: n, color: colorOf(n), label: `${n} · moyenne des modes`, points: pick(n, (r) => r.eval_gap), dash: "2 3" })),
-        ],
+        series: seriesFor(heads, (r, m) => r.eval?.[m]?.gap, { perMode: true }),
         opts: { yFormat: (v) => signed(v, 1), refs: [{ y: 0, label: "niveau des Compteurs" }], lowerBetter: true },
       },
       win.length && { title: "Victoires pendant l'entraînement", sub: "Contre un mélange d'adversaires, moyenne sur 10 it.", series: seriesFor(win, (r) => r.train_win, { smooth: true }), opts: { yFormat: (v) => pct(v), yMin: 0 } },
@@ -383,7 +379,7 @@ function renderConfig() {
   const known = ARGS.filter((a) => runs.some((n) => infoOf(n).args?.[a[0]] !== undefined));
   $("cfg-all").hidden = runs.length < 2;
   if (!known.length) {
-    $("cfg-body").innerHTML = `<p class="note">Réglages non enregistrés pour ${runs.length > 1 ? "ces entraînements" : "cet entraînement"} (ancien format de journal).</p>`;
+    $("cfg-body").innerHTML = `<p class="note">Réglages non enregistrés pour ${runs.length > 1 ? "ces entraînements" : "cet entraînement"}.</p>`;
     return;
   }
   if (runs.length === 1) {

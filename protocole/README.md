@@ -115,3 +115,101 @@ python -m evaluation <conseiller final> --baseline <réseau final> --deals 200 -
 Le rapport (page `/evaluation`) doit montrer, pour chaque mode et nombre de joueurs :
 taux de victoire ± IC, p-valeur contre le hasard, gain apparié sur la version précédente,
 et l'exploitabilité de l'étape 3.
+
+---
+
+# Phase 2 : vers un modèle très fort (expert iteration)
+
+**Constat (fin de phase 1)** : le réseau plafonne (≈ 53 % en réduit, ≈ 41 % en complet contre
+3 × `counting`) quel que soit l'objectif, alors que le conseiller qui simule fait +8,3 points de mieux
+(p = 0,0006). Il existe donc une meilleure stratégie que PPO n'arrive pas à apprendre : son signal
+(une partie entière pour juger une décision) est trop bruité.
+
+**Idée** : faire du conseiller le *professeur* du réseau, comme AlphaZero (« expert iteration ») :
+le conseiller joue, le réseau apprend à imiter ses choix (apprentissage supervisé, stable) et à
+prédire l'issue réelle ; un meilleur réseau rend le conseiller meilleur, qui produit de meilleures
+données, et ainsi de suite.
+
+**Nouvel étalon** : en plus de `counting`, le champion actuel `search:cards-v2` (32/5/3).
+À 4 joueurs, contre 3 copies du champion, le hasard vaut 25 % : le battre nettement est la preuve
+d'un vrai progrès, pas seulement d'une meilleure exploitation d'un joueur à règles fixes.
+
+## Mesurer la progression (sans plafond)
+
+Les adversaires d'**entraînement** changent ; les adversaires de **mesure**, jamais.
+
+1. **Panel figé** : `random`, `smallest_gap`, `counting`, `rl:cards-v2`, `search:cards-v2` (32/5/3).
+   Une nouvelle génération qui recule significativement contre l'un d'eux est refusée.
+2. **Face-à-face** : le candidat contre 3 copies de l'ancien champion (hasard = 25 %).
+   Ne plafonne pas : l'adversaire est le meilleur joueur disponible.
+   ```bash
+   python -m evaluation "search:<nouveau>?device=cuda" --opponents "search:<ancien>?device=cuda" \
+       --lockstep --seed 5000000 --deals 200 --name face-a-face-...
+   ```
+3. **Classement Elo** (`python -m evaluation.ladder`) : chaque version figée est inscrite dans un pool,
+   qui joue en tables mixtes (format duplicate, donnes réservées : graine 7 000 000). Chaque partie se
+   décompose en duels « qui finit devant qui » ; l'Elo est ajusté par Bradley-Terry sur toutes les
+   parties, ancre `counting` = 1000, IC à 95 % par rééchantillonnage des donnes. Toutes les versions
+   sur une seule échelle : on voit la progression génération après génération.
+   ```bash
+   python -m evaluation.ladder add <nom> "<spécification>"
+   python -m evaluation.ladder play --deals 20 --focus <nom>   # ses tables seulement
+   python -m evaluation.ladder show
+   ```
+   Le classement est un **suivi** : les décisions (garder ou non une génération) restent prises par
+   comparaison appariée sur la validation (règles de preuve ci-dessus).
+
+Le taux de victoire plafonne (la donne pèse lourd à 4 joueurs) : on suit aussi l'**écart de score**
+avec les adversaires, qui continue de bouger quand le taux de victoire sature.
+
+## Étape A : moteur par lots
+
+Le moteur de référence (Python, une partie à la fois) plafonne à ~1 000 décisions/s ; le conseiller
+coûte ~0,2 s par décision, dont 40 % d'encodage et 15 % de moteur. `rl/sim.py` simule des centaines
+de parties à la fois dans des tenseurs (CPU ou GPU), règles et encodage vectorisés.
+
+- **Passage** : mêmes résultats que le moteur de référence (tests : parties entières identiques,
+  encodage identique à 10⁻⁶ près) ; conseiller au moins ×5 plus rapide ; et sur la validation,
+  aucune différence significative entre l'ancien et le nouveau conseiller (même algorithme).
+
+## Étape B : mesurer le plafond de l'information cachée
+
+Conseiller « oracle » : mêmes réglages, mais il connaît les vraies mains adverses (tous ses
+tirages sont la vraie répartition). L'écart oracle − conseiller borne ce que peut rapporter une
+meilleure déduction des mains adverses.
+
+- **Décision** : écart ≥ 5 points dans un mode → la déduction des mains (étape C) est prioritaire
+  dans ce mode ; sinon, elle passe après le reste.
+
+## Étape C : conseiller renforcé
+
+Pistes, chacune testée seule en comparaison appariée sur la validation :
+simuler jusqu'à la fin de la manche (≤ 10 tours) ; répartir les simulations sur les candidates
+prometteuses (élimination successive) ; pondérer les mains tirées par la vraisemblance des cartes
+déjà jouées par les adversaires ; simuler aussi le choix de rangée.
+
+- **Passage** : gain apparié p < 0,05 sur la validation (graine 5 000 000), reconfirmé sur la
+  seconde validation (graine 6 000 000).
+
+## Étape D : probabilité de victoire selon les scores
+
+Un petit modèle W(scores, manche) appris sur des parties simulées. Récompense d'une manche =
+variation de W : un signal dense et juste (prendre des risques quand on est mené, défendre quand
+on mène), au lieu des têtes ou de la victoire seule en fin de partie.
+
+- **Passage** : W bien calibré sur des parties jamais vues (courbe de fiabilité, score de Brier
+  meilleur que les scores seuls).
+
+## Étape E : boucle d'expert iteration
+
+Génération k : le conseiller (réseau k) joue des parties variées (modes, adversaires du pool) →
+cibles : la distribution de choix du conseiller (politique) et l'issue (valeur, via W) → réseau k+1
+en apprentissage supervisé.
+
+- **Passage d'une génération** : réseau k+1 seul > réseau k seul (apparié, p < 0,05, validation) et
+  conseiller(k+1) ≥ conseiller(k). On suit aussi l'écart conseiller − réseau seul : il doit fondre.
+
+## Étape F : robustesse
+
+Réseau plus grand (attention sur les cartes) seulement une fois le signal propre ; puis ligue
+d'adversaires et exploitabilité (étape 3), 3 à 6 joueurs (étape 4). Évaluation finale : étape 6.

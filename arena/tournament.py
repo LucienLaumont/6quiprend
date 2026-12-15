@@ -20,12 +20,59 @@ def play_game(config: GameConfig, agents: Sequence[Agent], seed: int | None = No
     while game.phase != Phase.GAME_OVER:
         if game.phase == Phase.ROUND_OVER:
             game.next_round()
+        for agent in agents:
+            if getattr(agent, "oracle", False):  # mesure du plafond : ce joueur voit les vraies mains
+                agent.true_hands = [list(h) for h in game.hands]
         choices = {p: agents[p].choose_card(game.view(p)) for p in range(game.n_players)}
         game.submit_cards(choices)
         while game.phase == Phase.CHOOSE_ROW:
             player, _ = game.pending_choice  # type: ignore[misc]
             game.choose_row(player, agents[player].choose_row(game.view(player)))
     return game
+
+
+def play_games_lockstep(tables: Sequence[tuple[GameConfig, Sequence[Agent], int | None]]) -> list[Game]:
+    """Joue plusieurs parties en même temps, tour par tour : (configuration, joueurs, graine) par table.
+
+    À chaque tour, toutes les décisions de cartes d'un même joueur (même objet) sont demandées
+    d'un coup à sa méthode `choose_cards(vues)` s'il en a une : un conseiller simule alors
+    toutes ses décisions dans un seul lot (GPU). Mêmes règles et mêmes donnes que play_game ;
+    les joueurs ne doivent pas garder d'état propre à une partie.
+    """
+    games = []
+    for config, agents, seed in tables:
+        if len(agents) != config.n_players:
+            raise ValueError(f"{config.n_players} joueurs attendus, {len(agents)} fournis")
+        for agent in agents:
+            agent.new_game()
+        games.append(Game(config, seed=seed))
+    while True:
+        for g in games:
+            if g.phase == Phase.ROUND_OVER:
+                g.next_round()
+        live = [i for i, g in enumerate(games) if g.phase == Phase.CHOOSE_CARDS]
+        if not live:
+            return games
+        requests: dict[int, tuple[Agent, list[tuple[int, int]]]] = {}
+        for i in live:
+            for p, agent in enumerate(tables[i][1]):
+                requests.setdefault(id(agent), (agent, []))[1].append((i, p))
+        choices: dict[int, dict[int, int]] = {i: {} for i in live}
+        for agent, reqs in requests.values():
+            views = [games[i].view(p) for i, p in reqs]
+            if hasattr(agent, "choose_cards"):
+                hands = [[list(h) for h in games[i].hands] for i, _ in reqs] if getattr(agent, "oracle", False) else None
+                cards = agent.choose_cards(views, true_hands=hands)
+            else:
+                cards = [agent.choose_card(v) for v in views]
+            for (i, p), c in zip(reqs, cards):
+                choices[i][p] = c
+        for i in live:
+            g, agents = games[i], tables[i][1]
+            g.submit_cards(choices[i])
+            while g.phase == Phase.CHOOSE_ROW:
+                player, _ = g.pending_choice  # type: ignore[misc]
+                g.choose_row(player, agents[player].choose_row(g.view(player)))
 
 
 @dataclass

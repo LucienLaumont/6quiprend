@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from statistics import mean, stdev
 
 from agents import make_agent
-from arena import play_game
+from arena import play_game, play_games_lockstep
 from engine import DeckMode, GameConfig, RoundEnded
 
 _AGENTS: dict[str, object] = {}  # cache par processus
@@ -60,27 +60,49 @@ def play_deal(task: tuple) -> list[GameRecord]:
     config = GameConfig(n_players=n_players, mode=DeckMode(mode), target_score=target)
     records = []
     for seat in range(n_players):
-        agents = [_agent(opponent) for _ in range(n_players)]
-        agents[seat] = _agent(candidate)
-        game = play_game(config, agents, seed=deal)
-        scores = game.scores
-        winners = game.winners()
-        better = sum(s < scores[seat] for s in scores)
-        ties = sum(s == scores[seat] for s in scores)  # soi-même compris
-        rounds = sum(isinstance(e, RoundEnded) for e in game.events)
-        records.append(
-            GameRecord(
-                deal=deal,
-                seat=seat,
-                win=1 / len(winners) if seat in winners else 0.0,
-                rank=better + (ties + 1) / 2,  # rang moyen en cas d'égalité
-                score=scores[seat],
-                opp_mean_score=(sum(scores) - scores[seat]) / (n_players - 1),
-                rounds=rounds,
-                heads_per_round=scores[seat] / rounds,
-            )
-        )
+        game = play_game(config, _seating(candidate, opponent, n_players, seat), seed=deal)
+        records.append(_record(game, deal, seat))
     return records
+
+
+def _seating(candidate: str, opponent: str, n_players: int, seat: int) -> list:
+    agents = [_agent(opponent) for _ in range(n_players)]
+    agents[seat] = _agent(candidate)
+    return agents
+
+
+def _record(game, deal: int, seat: int) -> GameRecord:
+    scores = game.scores
+    n_players = len(scores)
+    winners = game.winners()
+    better = sum(s < scores[seat] for s in scores)
+    ties = sum(s == scores[seat] for s in scores)  # soi-même compris
+    rounds = sum(isinstance(e, RoundEnded) for e in game.events)
+    return GameRecord(
+        deal=deal,
+        seat=seat,
+        win=1 / len(winners) if seat in winners else 0.0,
+        rank=better + (ties + 1) / 2,  # rang moyen en cas d'égalité
+        score=scores[seat],
+        opp_mean_score=(sum(scores) - scores[seat]) / (n_players - 1),
+        rounds=rounds,
+        heads_per_round=scores[seat] / rounds,
+    )
+
+
+def play_deals_lockstep(tasks: list[tuple]) -> list[list[GameRecord]]:
+    """Toutes les donnes × sièges jouées ensemble dans ce processus (conseillers sur un seul lot)."""
+    tables, keys = [], []
+    for candidate, opponent, n_players, mode, target, deal in tasks:
+        config = GameConfig(n_players=n_players, mode=DeckMode(mode), target_score=target)
+        for seat in range(n_players):
+            tables.append((config, _seating(candidate, opponent, n_players, seat), deal))
+            keys.append((deal, seat))
+    games = play_games_lockstep(tables)
+    by_deal: dict[int, list[GameRecord]] = {}
+    for (deal, seat), game in zip(keys, games):
+        by_deal.setdefault(deal, []).append(_record(game, deal, seat))
+    return [by_deal[t[-1]] for t in tasks]
 
 
 @dataclass
@@ -151,10 +173,15 @@ def run_benchmark(
     target: int = 66,
     seed: int = 1_000_000,
     workers: int | None = None,
+    lockstep: bool = False,
 ) -> BenchmarkResult:
+    """lockstep=True : toutes les parties avancent ensemble dans ce processus (conseiller sur GPU,
+    `search:...?device=cuda`) ; sinon une donne par tâche, réparties sur plusieurs processus."""
     tasks = [(candidate, opponent, n_players, mode, target, seed + d) for d in range(deals)]
     workers = workers or max(1, (os.cpu_count() or 2) - 1)
-    if workers == 1:
+    if lockstep:
+        results = play_deals_lockstep(tasks)
+    elif workers == 1:
         results = [play_deal(t) for t in tasks]
     else:
         with ProcessPoolExecutor(max_workers=workers) as pool:

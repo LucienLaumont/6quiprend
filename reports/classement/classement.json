@@ -1,0 +1,409 @@
+{
+  "created": "2026-12-15 19:44:38",
+  "anchor": "counting",
+  "anchor_rating": 1000.0,
+  "players": {
+    "random": "random",
+    "smallest_gap": "smallest_gap",
+    "counting": "counting",
+    "reseau-v2": "rl:checkpoints/cards-v2/best.pt",
+    "reseau-victoire-v3": "rl:checkpoints/victoire-v3/best.pt",
+    "conseiller-v2": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&device=cuda"
+  },
+  "boards": [
+    {
+      "mode": "full",
+      "n_players": 4,
+      "games": 1200,
+      "deals": 20,
+      "chance_win": 0.25,
+      "ratings": [
+        {
+          "name": "reseau-victoire-v3",
+          "rating": 1144.0864008953968,
+          "low": 1120.061193029555,
+          "high": 1173.0328706159346,
+          "games": 800,
+          "win_rate": 0.4375,
+          "duel_rate": 0.7020833333333333
+        },
+        {
+          "name": "reseau-v2",
+          "rating": 1117.143578063148,
+          "low": 1096.9121577552855,
+          "high": 1145.9658174884114,
+          "games": 800,
+          "win_rate": 0.37,
+          "duel_rate": 0.6654166666666667
+        },
+        {
+          "name": "conseiller-v2",
+          "rating": 1112.3122053174625,
+          "low": 1092.24024300909,
+          "high": 1137.1602127916585,
+          "games": 800,
+          "win_rate": 0.32375,
+          "duel_rate": 0.65875
+        },
+        {
+          "name": "counting",
+          "rating": 1000.0,
+          "low": 1000.0,
+          "high": 1000.0,
+          "games": 800,
+          "win_rate": 0.20875,
+          "duel_rate": 0.501875
+        },
+        {
+          "name": "smallest_gap",
+          "rating": 960.3566569663592,
+          "low": 933.7874261577557,
+          "high": 986.4239683921194,
+          "games": 800,
+          "win_rate": 0.16,
+          "duel_rate": 0.44854166666666667
+        },
+        {
+          "name": "random",
+          "rating": 410.5862037790142,
+          "low": 346.2183983602793,
+          "high": 465.6841135343149,
+          "games": 800,
+          "win_rate": 0.0,
+          "duel_rate": 0.023333333333333334
+        }
+      ],
+      "duels": {
+        "conseiller-v2": {
+          "counting": {
+            "won": 313.0,
+            "played": 480
+          },
+          "random": {
+            "won": 473.5,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 232.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 220.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 342.0,
+            "played": 480
+          }
+        },
+        "counting": {
+          "conseiller-v2": {
+            "won": 167.0,
+            "played": 480
+          },
+          "random": {
+            "won": 470.5,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 158.5,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 141.0,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 267.5,
+            "played": 480
+          }
+        },
+        "random": {
+          "conseiller-v2": {
+            "won": 6.5,
+            "played": 480
+          },
+          "counting": {
+            "won": 9.5,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 8.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 13.0,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 19.0,
+            "played": 480
+          }
+        },
+        "reseau-v2": {
+          "conseiller-v2": {
+            "won": 248.0,
+            "played": 480
+          },
+          "counting": {
+            "won": 321.5,
+            "played": 480
+          },
+          "random": {
+            "won": 472.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 218.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 337.0,
+            "played": 480
+          }
+        },
+        "reseau-victoire-v3": {
+          "conseiller-v2": {
+            "won": 259.5,
+            "played": 480
+          },
+          "counting": {
+            "won": 339.0,
+            "played": 480
+          },
+          "random": {
+            "won": 467.0,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 261.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 358.0,
+            "played": 480
+          }
+        },
+        "smallest_gap": {
+          "conseiller-v2": {
+            "won": 138.0,
+            "played": 480
+          },
+          "counting": {
+            "won": 212.5,
+            "played": 480
+          },
+          "random": {
+            "won": 461.0,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 143.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 122.0,
+            "played": 480
+          }
+        }
+      }
+    },
+    {
+      "mode": "reduced",
+      "n_players": 4,
+      "games": 1200,
+      "deals": 20,
+      "chance_win": 0.25,
+      "ratings": [
+        {
+          "name": "conseiller-v2",
+          "rating": 1296.0637997367608,
+          "low": 1262.1209933787159,
+          "high": 1330.0293426664732,
+          "games": 800,
+          "win_rate": 0.5475,
+          "duel_rate": 0.7972916666666666
+        },
+        {
+          "name": "reseau-victoire-v3",
+          "rating": 1202.0341094473208,
+          "low": 1160.426364645248,
+          "high": 1244.011643046697,
+          "games": 800,
+          "win_rate": 0.361875,
+          "duel_rate": 0.6854166666666667
+        },
+        {
+          "name": "reseau-v2",
+          "rating": 1195.5659569507247,
+          "low": 1172.8135014434708,
+          "high": 1218.776417692623,
+          "games": 800,
+          "win_rate": 0.343125,
+          "duel_rate": 0.6772916666666666
+        },
+        {
+          "name": "counting",
+          "rating": 1000.0,
+          "low": 999.9999999999999,
+          "high": 1000.0000000000001,
+          "games": 800,
+          "win_rate": 0.13875,
+          "duel_rate": 0.43083333333333335
+        },
+        {
+          "name": "smallest_gap",
+          "rating": 965.1838763936964,
+          "low": 932.3147286047446,
+          "high": 995.6035485545578,
+          "games": 800,
+          "win_rate": 0.10625,
+          "duel_rate": 0.390625
+        },
+        {
+          "name": "random",
+          "rating": 407.84432884476473,
+          "low": 334.2136836107447,
+          "high": 473.7627879001554,
+          "games": 800,
+          "win_rate": 0.0025,
+          "duel_rate": 0.018541666666666668
+        }
+      ],
+      "duels": {
+        "conseiller-v2": {
+          "counting": {
+            "won": 411.0,
+            "played": 480
+          },
+          "random": {
+            "won": 477.0,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 324.5,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 301.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 399.5,
+            "played": 480
+          }
+        },
+        "counting": {
+          "conseiller-v2": {
+            "won": 69.0,
+            "played": 480
+          },
+          "random": {
+            "won": 463.0,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 114.5,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 121.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 266.0,
+            "played": 480
+          }
+        },
+        "random": {
+          "conseiller-v2": {
+            "won": 3.0,
+            "played": 480
+          },
+          "counting": {
+            "won": 17.0,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 5.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 2.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 17.0,
+            "played": 480
+          }
+        },
+        "reseau-v2": {
+          "conseiller-v2": {
+            "won": 155.5,
+            "played": 480
+          },
+          "counting": {
+            "won": 365.5,
+            "played": 480
+          },
+          "random": {
+            "won": 475.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 242.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 387.0,
+            "played": 480
+          }
+        },
+        "reseau-victoire-v3": {
+          "conseiller-v2": {
+            "won": 178.5,
+            "played": 480
+          },
+          "counting": {
+            "won": 358.5,
+            "played": 480
+          },
+          "random": {
+            "won": 477.5,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 237.5,
+            "played": 480
+          },
+          "smallest_gap": {
+            "won": 393.0,
+            "played": 480
+          }
+        },
+        "smallest_gap": {
+          "conseiller-v2": {
+            "won": 80.5,
+            "played": 480
+          },
+          "counting": {
+            "won": 214.0,
+            "played": 480
+          },
+          "random": {
+            "won": 463.0,
+            "played": 480
+          },
+          "reseau-v2": {
+            "won": 93.0,
+            "played": 480
+          },
+          "reseau-victoire-v3": {
+            "won": 87.0,
+            "played": 480
+          }
+        }
+      }
+    }
+  ]
+}
