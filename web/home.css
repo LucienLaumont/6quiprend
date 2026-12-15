@@ -1,8 +1,7 @@
 /* Tirage : page d'accueil. Plein écran, deux colonnes comme PanoraMap : à gauche la présentation (la plus large),
    à droite les quatre modules en cartes. Jetons et briques : tirage.css. */
 
-:root { --gap: 12px; --zoom: 1.1; }
-@media (max-width: 700px) { :root { --zoom: 1; } }
+:root { --gap: 12px; --zoom: 1; } /* l'accueil reste à 100 % (voir tirage.css) */
 
 .shell { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, calc(36vw / var(--zoom)), 540px); gap: var(--gap);
   height: calc(100vh / var(--zoom)); height: calc(100dvh / var(--zoom)); min-height: 640px; padding: var(--gap); }
@@ -55,7 +54,7 @@
 .modules { display: flex; flex-direction: column; height: 100%; min-height: 0; border: 1px solid var(--line); background: var(--sf); }
 .rail-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; flex: none; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .rail { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px;
-  overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y proximity; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+  overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y proximity; }
 
 .slide { position: relative; flex: none; display: flex; flex-direction: column; scroll-snap-align: start; background: var(--sf); border: 1px solid var(--line); transition: border-color 0.15s; }
 .slide::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 3px; background: var(--a); z-index: 2; }
@@ -95,12 +94,12 @@
 .ci-row .v { font: 500 12px var(--mono); text-align: right; color: var(--c); }
 
 /* ---- écrans étroits : les colonnes s'empilent */
-@media (max-width: 1298px) { /* 1180 × 1,1 */
+@media (max-width: 1180px) {
   .intro { grid-template-columns: 1fr; }
   .scene { align-items: flex-start; }
   .scene-cap { align-items: flex-start; text-align: left; }
 }
-@media (max-width: 990px) { /* 900 × 1,1 */
+@media (max-width: 900px) {
   .shell { display: flex; flex-direction: column; height: auto; min-height: 0; }
   .side { display: contents; }
   .side-top { order: 1; padding: 8px 8px 0; }
@@ -113,7 +112,7 @@
   .fr { display: none; }
   .key { flex-direction: column; }
 }
-@media (max-width: 616px) { /* 560 × 1,1 */
+@media (max-width: 560px) {
   .hand { padding-inline: 0; }
   .hand .tc { --s: 0.56 !important; }
   .mod { grid-template-columns: 1fr; }

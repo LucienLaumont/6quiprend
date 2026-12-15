@@ -127,6 +127,7 @@ function show(screen) {
     li.classList.toggle("done", i < order.indexOf(screen));
   });
   document.body.classList.toggle("is-play", screen === "play");
+  document.body.classList.toggle("is-form", screen === "setup" || screen === "deal");
   window.scrollTo({ top: 0, behavior: motion.matches ? "auto" : "smooth" });
   if (screen === "play") layout();
 }
@@ -175,24 +176,123 @@ function advisorInfo(spec) {
 let draftNames = store.get("souffleur:names", []);
 const playersValue = () => clamp(Math.round(+$("players").value) || 4, 2, 10);
 
+const modeValue = () => document.querySelector('#mode [aria-checked="true"]').dataset.value;
+const draftName = (p) => draftNames[p] || (p === 0 ? "Toi" : String(p)); // sans prénom, la pastille porte le numéro du siège
+const seatTag = (p, n) => (p === 0 ? "Ta place" : n === 2 ? "En face" : p === 1 ? "À ta gauche" : p === n - 1 ? "À ta droite" : `Siège ${p}`);
+
+// Une place par joueur, autour du paquet. On garde les places existantes (et le focus) : seules celles
+// qui arrivent sont animées, les autres glissent à leur nouvel emplacement.
 function renderSetup() {
   const n = playersValue();
-  $("seats").innerHTML = Array.from({ length: n }, (_, p) => avatar(p, draftNames[p] || (p === 0 ? "Toi" : `J${p + 1}`))).join("");
-  $("mode-reduced").textContent = `cartes 1 à ${10 * n + 4}`;
-  const el = $("names");
-  // On garde les champs existants (et le focus) ; on ajoute ou retire seulement la différence.
-  while (el.children.length > n) el.lastElementChild.remove();
-  for (let p = el.children.length; p < n; p++) {
-    const row = document.createElement("label");
-    row.className = "name";
-    row.innerHTML = `${avatar(p, draftNames[p] || (p === 0 ? "Toi" : `J${p + 1}`))}<input maxlength="18" autocomplete="off" placeholder="${p === 0 ? "Toi" : `Joueur ${p + 1}`}" value="${esc(draftNames[p] || "")}" aria-label="Nom du joueur ${p + 1}">`;
-    row.querySelector("input").addEventListener("input", (e) => {
-      draftNames[p] = e.target.value;
-      row.querySelector(".avatar").outerHTML = avatar(p, e.target.value || (p === 0 ? "Toi" : `J${p + 1}`));
-      $("seats").children[p]?.replaceWith(Object.assign(document.createElement("template"), { innerHTML: avatar(p, e.target.value || (p === 0 ? "Toi" : `J${p + 1}`)) }).content.firstChild);
-    });
-    el.appendChild(row);
+  const ring = $("as-ring");
+  const first = !ring.querySelector(".as-seat");
+  ring.querySelectorAll(".as-seat").forEach((el) => +el.dataset.p >= n && el.remove());
+  for (let p = 0; p < n; p++) {
+    let el = ring.querySelector(`.as-seat[data-p="${p}"]`);
+    if (!el) {
+      el = document.createElement("label");
+      el.className = `as-seat${p === 0 ? " me" : ""}`;
+      el.dataset.p = p;
+      el.style.setProperty("--c", colorOf(p));
+      el.innerHTML = `${avatar(p, draftName(p))}<span class="s-txt"><input maxlength="18" autocomplete="off" placeholder="${p === 0 ? "Toi" : `Joueur ${p + 1}`}" value="${esc(draftNames[p] || "")}" aria-label="Nom du joueur ${p + 1}"><span class="s-tag"></span></span>`;
+      el.querySelector("input").addEventListener("input", (e) => {
+        draftNames[p] = e.target.value;
+        el.querySelector(".avatar").outerHTML = avatar(p, draftName(p));
+      });
+      ring.appendChild(el);
+      if (!first && !motion.matches) {
+        el.classList.add("enter");
+        el.addEventListener("animationend", () => el.classList.remove("enter"), { once: true });
+      }
+    }
+    el.querySelector(".s-tag").textContent = seatTag(p, n);
   }
+  placeSeats();
+  renderDeck();
+}
+
+// Combien de places sur chaque bord, dans l'ordre des aiguilles d'une montre à partir de ta gauche :
+// [côté gauche, haut, côté droit]. Symétrique pour chaque nombre de joueurs.
+const EDGES = { 1: [0, 1, 0], 2: [0, 2, 0], 3: [1, 1, 1], 4: [1, 2, 1], 5: [1, 3, 1], 6: [2, 2, 2], 7: [2, 3, 2], 8: [3, 2, 3], 9: [3, 3, 3] };
+const SEAT_GAP = 14; // entre deux places, et entre une place et la table
+
+function placeSeats() {
+  const ring = $("as-ring");
+  const seats = [...ring.querySelectorAll(".as-seat")].sort((a, b) => a.dataset.p - b.dataset.p);
+  if (narrow() || !ring.offsetParent || !seats.length) {
+    for (const v of ["--it", "--ib", "--is"]) ring.style.removeProperty(v);
+    return;
+  }
+  const k = seats.length - 1;
+  const [l, t, r] = EDGES[k];
+  const edges = [...Array(l).fill("l"), ...Array(t).fill("t"), ...Array(r).fill("r")];
+  seats.forEach((el, p) => el.classList.toggle("v", p > 0 && edges[p - 1] !== "t"));
+  const pad = parseFloat(getComputedStyle(ring).paddingLeft) || 0;
+  const W = ring.clientWidth - 2 * pad;
+  const H = ring.clientHeight - 2 * pad;
+  // Places du haut et du bas : aussi larges que possible (jusqu'à 240 px) sans déborder de la rangée.
+  const sw = Math.floor(clamp((W - (t - 1) * SEAT_GAP) / Math.max(t, 1), 150, 240));
+  ring.style.setProperty("--sw", `${sw}px`);
+  const sh = seats[0].offsetHeight;
+  const it = t ? sh + SEAT_GAP : 0;
+  // Places des côtés : 120 px de haut, moins si la fenêtre est basse et qu'il y en a trois par côté.
+  const room = H - it - sh - SEAT_GAP;
+  const vh = Math.floor(clamp((room - (l - 1) * SEAT_GAP) / Math.max(l, 1), 76, 120));
+  ring.style.setProperty("--vh", `${vh}px`);
+  ring.classList.toggle("tight", vh < 110);
+  const vw = seats.find((el) => el.classList.contains("v"))?.offsetWidth || 0;
+  const is = l ? vw + SEAT_GAP : 0;
+  const ib = sh + SEAT_GAP;
+  const put = (el, x, y) => {
+    el.style.setProperty("--x", `${pad + x}px`);
+    el.style.setProperty("--y", `${pad + y}px`);
+  };
+  // Une rangée de places centrée sur `mid`, serrées à SEAT_GAP les unes des autres.
+  const spread = (count, size, mid) => Array.from({ length: count }, (_, i) => mid + (i - (count - 1) / 2) * (size + SEAT_GAP));
+  const midY = (it + H - ib) / 2;
+  const xsTop = spread(t, sw, W / 2);
+  const ysSide = spread(l, vh, midY);
+  let iT = 0, il = 0, ir = 0;
+  seats.forEach((el, p) => {
+    if (p === 0) return put(el, W / 2, H - sh / 2);
+    const e = edges[p - 1];
+    if (e === "t") put(el, xsTop[iT++], sh / 2);
+    else if (e === "l") put(el, vw / 2, ysSide[l - 1 - il++]); // le côté gauche se remonte
+    else put(el, W - vw / 2, ysSide[ir++]); // le côté droit se descend
+  });
+  ring.style.setProperty("--it", `${pad + it}px`);
+  ring.style.setProperty("--ib", `${pad + ib}px`);
+  ring.style.setProperty("--is", `${pad + is}px`);
+}
+
+// Le paquet : les 104 cartes par dizaines ; en mode réduit, celles au-delà de 10n + 4 sont en creux.
+const HEAD_WORD = (h) => `tête${h > 1 ? "s" : ""}`;
+function renderDeck() {
+  const n = playersValue();
+  const reduced = modeValue() === "reduced";
+  const max = reduced ? 10 * n + 4 : 104;
+  const map = $("deckmap");
+  if (!map.children.length)
+    map.innerHTML = Array.from({ length: 104 }, (_, i) => `<i data-pen="${penOf(i + 1)}">${i + 1}</i>`).join("");
+  [...map.children].forEach((el, i) => el.classList.toggle("out", i >= max));
+  $("deck-n").textContent = max;
+  const count = { 1: 0, 2: 0, 3: 0, 5: 0, 7: 0 };
+  for (let c = 1; c <= max; c++) count[penOf(c)]++;
+  const total = Object.entries(count).reduce((a, [h, k]) => a + h * k, 0);
+  $("deck-sub").innerHTML = reduced
+    ? `de 1 à ${max} · <b>${total}</b>${HEAD} en jeu`
+    : `${10 * n + 4} distribuées · ${104 - 10 * n - 4} jamais vues`;
+  $("deck-legend").innerHTML =
+    Object.entries(count)
+      .filter(([, k]) => k)
+      .map(([h, k]) => `<button type="button" data-pen="${h}" title="${k} carte${k > 1 ? "s" : ""} à ${h} ${HEAD_WORD(+h)}"><span class="sw">${h}${HEAD}</span><b>× ${k}</b></button>`)
+      .join("");
+}
+function focusPen(pen) {
+  const map = $("deckmap");
+  if (pen) map.dataset.focus = pen;
+  else delete map.dataset.focus;
+  [...map.children].forEach((el) => el.classList.toggle("hl", !!pen && el.dataset.pen === pen && !el.classList.contains("out")));
 }
 
 async function startGame() {
@@ -1454,10 +1554,20 @@ async function init() {
   $("players").addEventListener("input", renderSetup);
   $("players").addEventListener("change", () => ($("players").value = playersValue()));
   document.querySelectorAll("#mode button").forEach((b) =>
-    b.addEventListener("click", () => document.querySelectorAll("#mode button").forEach((x) => x.setAttribute("aria-checked", x === b)))
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#mode button").forEach((x) => x.setAttribute("aria-checked", x === b));
+      renderDeck();
+    })
   );
+  // Survoler une ligne de la légende met en avant les cartes concernées dans la grille.
+  const legend = $("deck-legend");
+  for (const [on, off] of [["pointerover", "pointerout"], ["focusin", "focusout"]]) {
+    legend.addEventListener(on, (e) => focusPen(e.target.closest("[data-pen]")?.dataset.pen));
+    legend.addEventListener(off, () => focusPen(null));
+  }
   $("start").addEventListener("click", startGame);
   new ResizeObserver(() => layout()).observe($("col-main"));
+  new ResizeObserver(() => placeSeats()).observe($("as-ring"));
   addEventListener("resize", () => {
     layout();
     placePick();

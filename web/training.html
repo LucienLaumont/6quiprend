@@ -2,134 +2,92 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Suivi de l'entraînement</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <style>
-    .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
-    .controls label { color: var(--text-secondary); }
-    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .tile .k { color: var(--text-secondary); font-size: 12.5px; }
-    .tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; }
-    .tile .d { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
-    .tile .v.better { color: var(--good-text); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 12px; }
-    .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
-    .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--c); margin-right: 6px; vertical-align: middle; }
-    #hints { margin-bottom: 16px; }
-    #hints ul { margin: 6px 0 0; padding-left: 0; list-style: none; }
-    #hints li { display: flex; gap: 8px; padding: 5px 0; }
-    #hints li .ic { flex: none; width: 18px; text-align: center; font-weight: 700; }
-    #hints li.ok .ic { color: var(--good-text); }
-    #hints li.warn .ic { color: var(--warning); }
-    #hints li.info .ic { color: var(--accent); }
-    table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-    th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-    th { color: var(--text-secondary); font-weight: 600; }
-    th:first-child, td:first-child { text-align: left; }
-    #table-wrap { overflow-x: auto; margin-top: 12px; display: none; }
-    .empty { padding: 40px; text-align: center; }
-    code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tirage · entraînements</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/static/tirage.css">
+  <link rel="stylesheet" href="/static/assistant.css">
+  <link rel="stylesheet" href="/static/dash.css">
 </head>
-<body>
-  <header class="top">
-    <h1>Suivi de l'entraînement</h1>
-    <nav><a href="/">Accueil</a><a href="/jouer">Jouer</a><a href="/assistant">Assistant</a><a href="/training" class="active">Entraînement</a><a href="/evaluation">Évaluation</a></nav>
+<body class="lab">
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="bar">
+    <a class="brand" href="/" aria-label="Tirage, retour à l'accueil">
+      <img src="/static/tirage-logo.svg" alt="" width="34" height="17">
+      <b>Tirage</b>
+      <span class="cap">Laboratoire</span>
+    </a>
+    <nav class="steps lab-tabs" aria-label="Laboratoire">
+      <a href="/training" class="current" aria-current="page"><span>01</span>Entraînements</a>
+      <a href="/evaluation"><span>02</span>Évaluations</a>
+    </nav>
+    <nav class="links" aria-label="Pages">
+      <a href="/">Accueil</a><a href="/jouer">Jouer</a><a href="/assistant">Assistant</a><a href="/training" class="active" aria-current="page">Entraînement</a><a href="/evaluation">Évaluation</a>
+    </nav>
   </header>
-  <main>
-    <div class="controls">
-      <label for="run">Entraînement</label>
-      <select id="run"></select>
-      <span id="status" class="status"></span>
-      <span id="updated" class="muted"></span>
-      <button id="toggle-table" type="button" style="margin-left:auto">Afficher le tableau</button>
+
+  <main id="main">
+    <div class="panel empty-lab" id="empty" hidden>
+      Aucun entraînement pour l'instant. Lance par exemple <code>python -m rl.train --run essai</code> : il apparaîtra ici et se mettra à jour tout seul.
     </div>
 
-    <div id="empty" class="panel empty" style="display:none">
-      Aucun entraînement trouvé. Lance par exemple <code>python -m rl.train --run essai</code>,
-      cette page se mettra à jour automatiquement.
-    </div>
+    <div class="tr" id="content" hidden>
+      <!-- La liste : ouvrir un entraînement, cocher ceux à superposer -->
+      <aside class="panel rail" aria-label="Entraînements">
+        <div class="rail-head"><h1>Entraînements</h1><span class="note">Coche pour comparer</span></div>
+        <div id="run-list"></div>
+      </aside>
 
-    <div id="content">
-      <section class="tiles" id="tiles"></section>
-
-      <section class="panel" id="hints">
-        <h2>Pistes d'amélioration</h2>
-        <p class="sub">Lecture automatique des courbes : ce sont des indices, pas des certitudes.</p>
-        <ul id="hint-list"></ul>
-      </section>
-
-      <section class="grid">
-        <div class="panel">
-          <h2 id="eval-title">Écart avec counting (évaluation)</h2>
-          <p class="sub" id="eval-sub">Têtes par manche de l'IA moins celles de counting, à 4 joueurs. Sous 0, l'IA fait mieux.</p>
-          <div class="legend" id="legend-eval"></div>
-          <div id="chart-eval"></div>
-        </div>
-        <div class="panel win-only">
-          <h2>Écart de score en fin de partie (évaluation)</h2>
-          <p class="sub">Score final de l'IA moins la moyenne de ses adversaires counting. Sous 0, l'IA finit devant.</p>
-          <div class="legend">
-            <span style="--c:var(--series-1)">Mode réduit</span>
-            <span style="--c:var(--series-2)">Mode complet</span>
+      <div class="tr-main">
+        <!-- L'entraînement ouvert -->
+        <section class="panel" id="focus" aria-live="polite">
+          <div class="focus-head">
+            <div>
+              <h1 id="f-title"></h1>
+              <div class="focus-meta" id="f-meta"></div>
+            </div>
+            <div class="focus-links" id="f-links"></div>
           </div>
-          <div id="chart-scoregap"></div>
-        </div>
-        <div class="panel win-only">
-          <h2>Victoires pendant l'entraînement</h2>
-          <p class="sub">Part des parties d'entraînement gagnées par l'IA, contre un mélange d'adversaires (dont elle-même). Trait fin : brut ; trait épais : moyenne glissante.</p>
-          <div id="chart-trainwin"></div>
-        </div>
-        <div class="panel">
-          <h2>Têtes par manche pendant l'entraînement</h2>
-          <p class="sub">Contre un mélange d'adversaires (elle-même, anciennes versions, heuristiques). Trait fin : brut ; trait épais : moyenne glissante sur 10 itérations.</p>
-          <div id="chart-train"></div>
-        </div>
-        <div class="panel">
-          <h2>D'où viennent les pénalités ?</h2>
-          <p class="sub">Têtes par manche ramassées en posant une 6e carte, ou en jouant une carte plus basse que toutes les rangées (moyenne glissante).</p>
-          <div class="legend">
-            <span style="--c:var(--series-1)">6e carte</span>
-            <span style="--c:var(--series-2)">Carte trop basse</span>
+          <!-- La question principale : le modèle est-il bon, et progresse-t-il ? -->
+          <div class="verdict-row">
+            <div class="bm" id="f-score"></div>
+            <div class="bm-charts" id="f-charts"></div>
           </div>
-          <div id="chart-causes"></div>
-        </div>
-        <div class="panel">
-          <h2>Pénalités par tour</h2>
-          <p class="sub">Têtes ramassées à chaque tour de la manche (moyenne des 10 dernières itérations).</p>
-          <div id="chart-turns"></div>
-        </div>
-        <div class="panel">
-          <h2>Entropie de la politique</h2>
-          <p class="sub">Mesure l'exploration. Si elle chute trop vite, l'IA se fige sur une stratégie et cesse de progresser.</p>
-          <div id="chart-entropy"></div>
-        </div>
-        <div class="panel">
-          <h2>KL : ampleur des mises à jour</h2>
-          <p class="sub">Combien la politique change à chaque itération. Trop haut : instable ; quasi nul : l'apprentissage stagne.</p>
-          <div id="chart-kl"></div>
-        </div>
-        <div class="panel">
-          <h2>Erreur de la valeur</h2>
-          <p class="sub">Erreur du réseau quand il prédit les pénalités à venir. Elle doit baisser puis se stabiliser.</p>
-          <div id="chart-value"></div>
-        </div>
-        <div class="panel">
-          <h2>Variance expliquée par la valeur</h2>
-          <p class="sub">Part du résultat réel que la tête valeur sait prédire : 0 = aucune, 1 = parfaite. Proche de 0, l'apprentissage est guidé par du bruit.</p>
-          <div id="chart-ev"></div>
-        </div>
-        <div class="panel">
-          <h2>Débit</h2>
-          <p class="sub">Décisions jouées et apprises par seconde.</p>
-          <div id="chart-speed"></div>
-        </div>
-      </section>
+          <div class="focus-foot">
+            <dl class="facts" id="f-facts"></dl>
+            <ul class="alerts" id="f-alerts"></ul>
+          </div>
+          <p class="f-note" id="f-note" hidden></p>
+        </section>
 
-      <div id="table-wrap" class="panel"></div>
+        <!-- Les courbes, superposées pour les entraînements cochés -->
+        <section class="panel" aria-label="Courbes détaillées">
+          <div class="charts-head">
+            <div class="tabs-l" role="tablist" id="tabs"></div>
+            <div class="charts-ctl">
+              <div class="legend" id="legend"></div>
+              <span class="ctl"><span class="cap">Axe</span><span class="seg" id="x-axis"><button type="button" data-v="iteration" aria-pressed="true">Itérations</button><button type="button" data-v="samples" aria-pressed="false">Décisions</button></span></span>
+            </div>
+          </div>
+          <div class="cgrid" id="charts" role="tabpanel"></div>
+        </section>
+
+        <!-- Les réglages, différences en avant -->
+        <section class="panel" id="config">
+          <div class="sec-head"><h2 class="cap strong">Réglages</h2><span class="seg" id="cfg-all" hidden><button type="button" data-v="diff" aria-pressed="true">Différences</button><button type="button" data-v="all" aria-pressed="false">Tout</button></span></div>
+          <div id="cfg-body"></div>
+        </section>
+
+        <details class="panel" id="raw">
+          <summary>Données brutes · 30 dernières itérations</summary>
+          <div class="tbl-wrap" id="raw-body"></div>
+        </details>
+      </div>
     </div>
   </main>
+
   <script type="module" src="/static/training.js"></script>
 </body>
 </html>

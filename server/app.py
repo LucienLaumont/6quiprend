@@ -32,6 +32,18 @@ WEB = ROOT / "web"
 HUMAN = 0
 
 app = FastAPI(title="Rangées — IA")
+
+
+@app.middleware("http")
+async def revalidate_pages(request, call_next):
+    """Pages et fichiers de web/ : le navigateur revérifie à chaque chargement (réponse 304 si rien n'a changé),
+    pour qu'une modification de l'interface se voie sans vider le cache."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 _lock = threading.Lock()
 _sessions: dict[str, "Session"] = {}
 _agent_cache: dict[str, Agent] = {}
@@ -342,6 +354,10 @@ def _read_run_info(run: Path) -> dict:
         "device": info.get("device"),
         "args": info.get("args", {}),
         "best_gap": info.get("best_gap"),
+        "best": info.get("best"),
+        "objective": info.get("objective"),
+        "ended": info.get("ended"),
+        "note": info.get("note"),
         "has_model": (run / "best.pt").is_file(),
     }
 

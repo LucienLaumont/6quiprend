@@ -4,7 +4,7 @@
 
 @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap");
 
-/* Taille d'affichage : le site est rendu à 125 % (l'accueil à 110 %, voir home.css), comme un zoom du navigateur.
+/* Taille d'affichage : le site est rendu à 125 %, comme un zoom du navigateur ; l'accueil (home.css) reste à 100 %.
    Attention : les media queries comptent en pixels réels de la fenêtre, d'où des points de rupture multipliés
    par --zoom dans les feuilles des pages, et les vh / vw divisés par --zoom. Sur téléphone, pas de zoom. */
 :root { --zoom: 1.25; }
@@ -34,6 +34,17 @@ html { zoom: var(--zoom); }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* Barres de défilement, partout : un filet droit couleur trait, sans flèches, qui s'éclaire au survol. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; background: var(--line2) padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+}
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
 h1, h2, h3, p, figure { margin: 0; }
 h1, h3 { text-wrap: balance; }

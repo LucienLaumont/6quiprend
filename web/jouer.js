@@ -279,7 +279,7 @@ function renderSetup() {
   renderSummary();
   ring.querySelector(".ring-hint").hidden = openSeat !== null;
   document.querySelectorAll("#mode button").forEach((x) => x.setAttribute("aria-checked", x.dataset.value === setup.mode));
-  $("mode-reduced").textContent = `cartes 1 à ${10 * setup.players + 4}`;
+  $("mode-reduced").textContent = `cartes 1–${10 * setup.players + 4}`;
   $("target").value = setup.target;
   if (openSeat !== null) renderRoster();
 }

@@ -32,64 +32,65 @@
   <main id="main">
     <!-- 1. Configuration ------------------------------------------------------------ -->
     <section class="screen" id="screen-setup" hidden>
-      <div class="setup-wrap">
-        <div class="intro">
-          <p class="cap accent">Nouvelle partie</p>
-          <h1>Prépare la table.</h1>
-          <p class="lede">Tu joues une vraie partie, avec de vraies cartes. Tu saisis ce que tu vois ; le conseiller imagine les mains adverses, simule la suite et te souffle la carte à jouer.</p>
-          <ol class="how">
-            <li><span class="mono">01</span><div><b>La donne</b><p>Ta main et les 4 cartes du plateau, en début de manche.</p></div></li>
-            <li><span class="mono">02</span><div><b>Chaque tour</b><p>La carte révélée par chacun. Le moteur pose les cartes et compte les têtes.</p></div></li>
-            <li><span class="mono">03</span><div><b>Le bilan</b><p>À la fin de chaque manche et de la partie : têtes, rangées, plus grosses prises, joueur par joueur.</p></div></li>
-          </ol>
-        </div>
-
-        <div class="panel setup">
-          <span class="fr tl"></span><span class="fr br"></span>
-          <div class="field">
-            <span class="label cap">Joueurs <em>toi compris</em></span>
-            <div class="stepper">
-              <button type="button" data-step="-1" data-target="players" aria-label="Un joueur de moins">−</button>
-              <input id="players" type="number" min="2" max="10" value="4" inputmode="numeric" aria-label="Nombre de joueurs">
-              <button type="button" data-step="1" data-target="players" aria-label="Un joueur de plus">+</button>
+      <div class="as-setup">
+        <!-- La table : le paquet au centre, une place par joueur autour (placées par assistant.js) -->
+        <section class="as-ring" id="as-ring" aria-label="Autour de la table">
+          <span class="fr tl"></span><span class="fr tr"></span><span class="fr bl"></span><span class="fr br"></span>
+          <div class="as-center" id="as-center">
+            <div class="deck">
+              <div class="deck-head">
+                <p class="cap">Le paquet</p>
+                <p class="deck-n"><b class="mono" id="deck-n">44</b> cartes</p>
+                <p class="deck-sub mono" id="deck-sub"></p>
+              </div>
+              <div class="deckmap" id="deckmap" aria-hidden="true"></div>
+              <div class="deck-legend" id="deck-legend"></div>
             </div>
-            <div class="seats" id="seats" aria-hidden="true"></div>
           </div>
+        </section>
 
+        <aside class="panel as-options">
+          <span class="fr tl"></span><span class="fr br"></span>
+          <div class="as-intro">
+            <p class="cap accent">Nouvelle partie</p>
+            <h1>Qui est autour de la table&nbsp;?</h1>
+            <p class="lede">Écris les prénoms dans l'ordre où vous êtes assis, en partant de ta gauche.</p>
+          </div>
+          <div class="as-pair">
+            <div class="field">
+              <span class="label cap">Joueurs</span>
+              <div class="stepper">
+                <button type="button" data-step="-1" data-target="players" aria-label="Un joueur de moins">−</button>
+                <input id="players" type="number" min="2" max="10" value="4" inputmode="numeric" aria-label="Nombre de joueurs, toi compris">
+                <button type="button" data-step="1" data-target="players" aria-label="Un joueur de plus">+</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label cap">Fin à <em>têtes</em></span>
+              <div class="stepper">
+                <button type="button" data-step="-1" data-target="target" aria-label="Moins">−</button>
+                <input id="target" type="number" min="1" value="66" inputmode="numeric" aria-label="La partie s'arrête dès qu'un joueur atteint ce total de têtes">
+                <button type="button" data-step="1" data-target="target" aria-label="Plus">+</button>
+              </div>
+            </div>
+          </div>
           <div class="field">
             <span class="label cap">Paquet</span>
             <div class="segmented" id="mode" role="radiogroup" aria-label="Paquet">
-              <button type="button" role="radio" data-value="reduced" aria-checked="true"><b>Réduit</b><small id="mode-reduced">cartes 1 à 44</small></button>
-              <button type="button" role="radio" data-value="full" aria-checked="false"><b>Complet</b><small>cartes 1 à 104</small></button>
+              <button type="button" role="radio" data-value="reduced" aria-checked="true"><b>Réduit</b><small>tout est joué</small></button>
+              <button type="button" role="radio" data-value="full" aria-checked="false"><b>Complet</b><small>des cartes dorment</small></button>
             </div>
           </div>
-
-          <div class="field">
-            <span class="label cap">Fin de partie</span>
-            <div class="stepper">
-              <button type="button" data-step="-1" data-target="target" aria-label="Moins">−</button>
-              <input id="target" type="number" min="1" value="66" inputmode="numeric" aria-label="Score de fin">
-              <button type="button" data-step="1" data-target="target" aria-label="Plus">+</button>
-            </div>
-            <small class="help">La partie s'arrête dès qu'un joueur atteint ce total de têtes.</small>
-          </div>
-
           <div class="field">
             <span class="label cap">Conseiller</span>
             <div class="select"><select id="advisor" aria-label="Conseiller"></select></div>
             <small class="help" id="advisor-help"></small>
           </div>
-
-          <div class="field wide">
-            <span class="label cap">Autour de la table</span>
-            <div class="names" id="names"></div>
+          <div class="as-go">
+            <button class="btn primary big full" id="start" type="button">Distribuer les cartes <span aria-hidden="true">→</span></button>
+            <button class="link-btn" id="resume" type="button" hidden>Reprendre la partie en cours</button>
           </div>
-
-          <div class="actions wide">
-            <button class="btn primary big" id="start" type="button">Distribuer les cartes <span aria-hidden="true">→</span></button>
-            <button class="btn big" id="resume" type="button" hidden>Reprendre la partie en cours</button>
-          </div>
-        </div>
+        </aside>
       </div>
     </section>
 
