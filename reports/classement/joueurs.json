@@ -4,5 +4,7 @@
   "counting": "counting",
   "reseau-v2": "rl:checkpoints/cards-v2/best.pt",
   "reseau-victoire-v3": "rl:checkpoints/victoire-v3/best.pt",
-  "conseiller-v2": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&device=cuda"
+  "conseiller-v2": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&device=cuda",
+  "reseau-long-v1": "rl:checkpoints/long-v1/best.pt",
+  "conseiller-long-v1": "search:checkpoints/long-v1/best.pt?samples=32&top_k=5&horizon=3&device=cuda"
 }

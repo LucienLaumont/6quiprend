@@ -1,10 +1,11 @@
 // Tirage · laboratoire, page Évaluations.
-// Tous les rapports (python -m evaluation) sont fusionnés : un classement des joueurs par configuration,
+// En tête, l'échelle Elo (python -m evaluation.ladder) : tous les joueurs à des tables mélangées.
+// Puis tous les rapports (python -m evaluation) fusionnés : un classement des joueurs par configuration,
 // une vue côte à côte (une mesure au choix), puis les duels (deux joueurs sur les mêmes donnes) en détail.
 
-import { $, esc, COLORS, OPPONENTS, MODES, num, pct, pts, signed, pText, compact, duration, playerOf, intervalChart, hoverFocus, setFocus } from "/static/dash.js";
+import { $, esc, COLORS, OPPONENTS, MODES, num, pct, pts, signed, pText, compact, duration, playerOf, intervalChart, scaleChart, hoverFocus, setFocus } from "/static/dash.js";
 
-const state = { reports: [], players: [], configs: [], cells: new Map(), sort: null, open: null, duel: null, metric: "win_rate" };
+const state = { reports: [], players: [], configs: [], cells: new Map(), sort: null, open: null, duel: null, metric: "win_rate", ladder: null, ladMode: "reduced", ladPick: null };
 const OPP_ORDER = ["counting", "smallest_gap", "random"];
 const cfgKey = (r) => `${r.opponent}|${r.n_players}|${r.mode}|${r.target}`;
 const cellKey = (spec, cfg) => `${spec}§${cfg}`;
@@ -67,6 +68,77 @@ function renderFacts() {
     [compact(games), "parties jouées"],
   ];
   $("facts").innerHTML = facts.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join("");
+}
+
+// --- Échelle Elo -----------------------------------------------------------------------------------------
+// Couleur : l'échelle de chaleur de la charte, du bas (violet) au haut (jaune pâle) de l'échelle.
+const HEAT = ["#6a3fb5", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"];
+function heat(t) {
+  const x = Math.min(1, Math.max(0, t)) * (HEAT.length - 1);
+  const i = Math.min(HEAT.length - 2, Math.floor(x));
+  const [a, b] = [HEAT[i], HEAT[i + 1]].map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * (x - i))).join(" ")})`;
+}
+const elo = (v) => String(Math.round(v)); // un Elo s'écrit d'un bloc : 1386
+const ladBoard = () => state.ladder?.boards.find((b) => b.mode === state.ladMode && b.n_players === 4) || state.ladder?.boards.find((b) => b.mode === state.ladMode);
+const ladLabel = (name) => {
+  const p = playerOf(state.ladder.players[name] || name);
+  return p.kind === "heur" ? p.label : `${p.name} · ${p.run}`;
+};
+function ladColors(board) {
+  const r = board.ratings.map((x) => x.rating);
+  const lo = Math.min(...r);
+  const hi = Math.max(...r);
+  return new Map(board.ratings.map((x) => [x.name, heat((x.rating - lo) / (hi - lo || 1))]));
+}
+function renderLadder() {
+  const board = ladBoard();
+  if (!board) return;
+  const anchor = state.ladder.anchor;
+  const color = ladColors(board);
+  if (!board.ratings.some((r) => r.name === state.ladPick)) state.ladPick = board.ratings[0]?.name;
+  $("ladder-note").textContent = `Tous les joueurs s'affrontent à des tables de ${board.n_players} tirées au hasard. Deux joueurs de la même table forment un duel : qui finit devant l'autre ? Le ${ladLabel(anchor)} est fixé à ${elo(state.ladder.anchor_rating)} ; 100 points d'écart ≈ 64 % des duels gagnés.`;
+  scaleChart($("ladder-scale"), {
+    caption: `Elo · ${state.ladMode === "reduced" ? "paquet réduit" : "104 cartes"}`,
+    aria: "Classement Elo des joueurs",
+    selected: `elo:${state.ladPick}`,
+    format: elo,
+    onPick: (key) => {
+      state.ladPick = key.slice(4); // clés « elo:nom », pour ne pas se mêler à celles du reste de la page
+      renderLadder();
+    },
+    items: board.ratings.map((r) => ({
+      key: `elo:${r.name}`,
+      label: ladLabel(r.name),
+      sub: r.name === anchor ? "référence" : "",
+      anchor: r.name === anchor,
+      value: r.rating,
+      low: r.low,
+      high: r.high,
+      color: color.get(r.name),
+      detail:
+        r.name === anchor
+          ? `fixé à ${elo(r.rating)} : les autres se lisent par rapport à lui`
+          : `intervalle à 95 % : ${elo(r.low)} – ${elo(r.high)}<br>${pct(r.win_rate)} de victoires sur ${num(r.games, 0)} parties`,
+    })),
+  });
+  const pick = board.ratings.find((r) => r.name === state.ladPick);
+  const others = board.ratings.filter((r) => r.name !== pick.name && board.duels[pick.name]?.[r.name]);
+  $("ladder-duels").innerHTML =
+    `<div class="lad-pick"><p class="cap">Ses duels</p><h3><b style="color:${color.get(pick.name)}">${elo(pick.rating)}</b>${esc(ladLabel(pick.name))}</h3>
+      <p class="note">${pick.name === anchor ? "La référence de l'échelle." : `Intervalle à 95 % : ${elo(pick.low)} – ${elo(pick.high)}.`} Finit devant son voisin de table dans <b>${pct(pick.duel_rate)}</b> des duels, gagne ${pct(pick.win_rate)} des parties (le hasard : ${pct(board.chance_win)}).</p></div>
+    <ul class="lad-vs">${others
+      .map((r) => {
+        const d = board.duels[pick.name][r.name];
+        const rate = d.won / d.played;
+        const [a, b] = rate >= 0.5 ? [50, rate * 100] : [rate * 100, 50];
+        return `<li data-key="elo:${esc(r.name)}"><span class="lad-who" style="--c:${color.get(r.name)}"><i></i><span>contre ${esc(ladLabel(r.name))}</span><small>${num(d.played, 0)}</small></span>
+          <span class="lad-bar" title="${num(d.won, 1)} duels gagnés sur ${num(d.played, 0)}"><span class="${rate >= 0.5 ? "up" : "down"}" style="left:${a}%;width:${b - a}%"></span></span><b>${pct(rate)}</b></li>`;
+      })
+      .join("")}</ul>`;
+  const date = state.ladder.created ? new Date(state.ladder.created.replace(" ", "T")).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
+  $("ladder-foot").innerHTML =
+    `<span>${compact(board.games)} parties · ${num(board.deals, 0)} donnes</span><span><i style="width:9px;height:9px;background:var(--ink2);transform:rotate(45deg)"></i>référence</span><span><i style="width:10px;height:14px;background:var(--ink2);opacity:.3"></i>au survol : intervalle à 95 %</span><span>chiffre à droite : part des duels gagnés, nombre de duels en gris</span>${date ? `<span>calculé le ${esc(date)}</span>` : ""}`;
 }
 
 // --- Classement --------------------------------------------------------------------------------------
@@ -220,6 +292,25 @@ function renderDuelDetail() {
 
 // --- Démarrage -------------------------------------------------------------------------------------------
 async function init() {
+  try {
+    const ladder = await fetch("/api/ladder").then((r) => (r.ok ? r.json() : null));
+    state.ladder = ladder?.boards?.length ? ladder : null;
+  } catch {
+    state.ladder = null;
+  }
+  if (state.ladder) {
+    if (!state.ladder.boards.some((b) => b.mode === state.ladMode)) state.ladMode = state.ladder.boards[0].mode;
+    $("ladder-sec").hidden = false;
+    document.querySelectorAll("#ladder-mode button").forEach((b) => (b.hidden = !state.ladder.boards.some((x) => x.mode === b.dataset.v)));
+    $("ladder-mode").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-v]");
+      if (!b) return;
+      state.ladMode = b.dataset.v;
+      $("ladder-mode").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      renderLadder();
+    });
+    for (const id of ["ladder-scale", "ladder-duels"]) hoverFocus($(id));
+  }
   let list = [];
   try {
     list = (await fetch("/api/reports").then((r) => r.json())).reports || [];
@@ -228,9 +319,14 @@ async function init() {
     state.reports = [];
   }
   state.reports.forEach((r, i) => (r.name ||= list[i]?.name));
-  $("empty").hidden = state.reports.length > 0;
-  $("content").hidden = state.reports.length === 0;
-  if (!state.reports.length) return;
+  const any = state.reports.length > 0 || !!state.ladder;
+  $("empty").hidden = any;
+  $("content").hidden = !any;
+  if (state.ladder) renderLadder(); // après l'affichage : le graphique a besoin de sa largeur
+  if (!state.reports.length) {
+    document.querySelectorAll("#content > :not(.ev-head):not(#ladder-sec)").forEach((el) => (el.hidden = true));
+    return;
+  }
   merge();
 
   const q = new URLSearchParams(location.search);

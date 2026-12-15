@@ -167,8 +167,8 @@ function setUrl(id) {
 function advisorInfo(spec) {
   const model = spec.split("?")[0].split("/").slice(-2, -1)[0];
   if (spec.startsWith("search:"))
-    return { group: "Conseiller qui simule", label: `${model} · simulation`, help: "Simule des fins de partie pour chaque carte candidate (environ 2 s par conseil). À 104 cartes, le réseau seul fait mieux." };
-  if (spec.startsWith("rl:")) return { group: "Réseau seul", label: `${model} · réseau`, help: "Le réseau entraîné répond instantanément, sans simulation. Le plus sûr, surtout à 104 cartes." };
+    return { group: "Conseiller qui simule", label: `${model} · simulation`, help: "Simule des fins de partie pour chaque carte candidate (environ 2 s par conseil). Le plus fort au classement Elo, nettement en paquet réduit." };
+  if (spec.startsWith("rl:")) return { group: "Réseau seul", label: `${model} · réseau`, help: "Le réseau entraîné répond instantanément, sans simulation. À 104 cartes, aussi fort que la simulation." };
   const h = { counting: "Compte des cartes", smallest_gap: "Plus petit écart", random: "Au hasard" };
   return { group: "Heuristiques", label: h[spec] || spec, help: "Règle simple, utile comme point de comparaison." };
 }
@@ -1619,8 +1619,8 @@ async function init() {
   $("advisor").innerHTML = Object.entries(groups)
     .map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((a) => `<option value="${esc(a)}">${esc(advisorInfo(a).label)}</option>`).join("")}</optgroup>`)
     .join("");
-  // Par défaut : le réseau long-v1 seul (aussi bon que la simulation en réduit, meilleur à 104 cartes).
-  $("advisor").value = agents.find((a) => a.startsWith("rl:") && a.includes("/long-v1/")) || agents.find((a) => a.startsWith("search:")) || agents[0] || "";
+  // Par défaut : la simulation sur long-v1, première du classement Elo dans les deux paquets (nettement en réduit).
+  $("advisor").value = agents.find((a) => a.startsWith("search:") && a.includes("/long-v1/")) || agents.find((a) => a.startsWith("search:")) || agents[0] || "";
   const help = () => ($("advisor-help").textContent = $("advisor").value ? advisorInfo($("advisor").value).help : "");
   $("advisor").addEventListener("change", help);
   help();

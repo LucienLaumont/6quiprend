@@ -439,3 +439,33 @@ sens contraire de l'hypothèse).
 - Conséquence pour la piste 3 (le conseiller comme professeur) : en réduit, le professeur n'a presque
   plus d'avance sur l'élève ; en complet, il est moins bon. Telle quelle, elle a peu à apporter. Il
   faudrait d'abord un conseiller plus fort (horizon plus long, déduction des mains).
+
+### Classement Elo avec `long-v1` (`reports/classement/`) — mesure descriptive
+
+Pas une hypothèse : l'échelle de l'étape 6, complétée. Ajout de `reseau-long-v1` et
+`conseiller-long-v1` (32/5/3), 15 tables chacun, tables de 4 mélangées, donnes de la graine 7 000 000.
+Bradley-Terry sur les duels « qui finit devant l'autre », Compteur fixé à 1000, intervalles par
+bootstrap sur les donnes. 3 600 parties par paquet.
+
+| Joueur | Réduit | Complet |
+|---|---|---|
+| Conseiller `long-v1` | **1386** [1360 ; 1414] | **1182** [1167 ; 1201] |
+| Conseiller `cards-v2` | 1330 [1307 ; 1354] | 1143 [1127 ; 1165] |
+| Réseau `long-v1` | 1223 [1205 ; 1245] | 1177 [1163 ; 1191] |
+| Réseau `victoire-v3` | 1178 [1153 ; 1205] | 1150 [1136 ; 1167] |
+| Réseau `cards-v2` | 1172 [1155 ; 1190] | 1130 [1115 ; 1150] |
+| Compteur | 1000 | 1000 |
+| Écart | 967 | 961 |
+| Hasard | 373 | 411 |
+
+Duels directs conseiller `long-v1` contre réseau `long-v1` : 75 % sur 1 200 en réduit, 51 % sur 1 120
+en complet.
+
+- **Réduit** : à des tables mélangées, le conseiller garde une nette avance sur le réseau seul
+  (+163 points), alors que contre trois Compteurs ils étaient à égalité en victoires (H14). Contre des
+  Compteurs, le taux de victoire sature ; face à des adversaires forts, la simulation paie encore.
+- **Complet** : égalité entre conseiller et réseau `long-v1` ; le recul du conseiller vu en H15 (contre
+  trois Compteurs) ne se retrouve pas ici.
+- Conséquence pour le site : le Stratège `long-v1` redevient le conseil par défaut (Jouer et
+  Assistant) ; l'Elo, par paquet, remplace les « % contre 3 Compteurs » dans la liste des bots et range
+  leurs niveaux ; l'échelle est affichée en tête de la page Évaluations.

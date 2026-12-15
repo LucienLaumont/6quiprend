@@ -353,3 +353,85 @@ export function barChart(el, opts) {
   draw();
 }
 
+
+/**
+ * Échelle verticale (classement Elo) : un point par joueur à sa vraie hauteur, les noms décalés en colonne
+ * pour ne jamais se chevaucher, reliés à leur point. Survol : l'intervalle s'affiche en bande sur l'axe.
+ * items : [{ key, label, value, low, high, color, anchor, detail }] ; opts.selected : clé mise en avant.
+ */
+export function scaleChart(el, opts) {
+  const draw = () => {
+    const items = [...opts.items].sort((a, b) => b.value - a.value);
+    if (!items.length) return empty(el, opts.empty || "Pas de classement.");
+    const W = Math.max(280, el.clientWidth);
+    const LINE = 22; // hauteur d'une étiquette
+    const H = Math.max(opts.height || 420, items.length * LINE + 30);
+    const M = { top: 14, bottom: 14, left: 46 };
+    const vals = items.flatMap((i) => [i.value, Number.isFinite(i.low) ? i.low : i.value, Number.isFinite(i.high) ? i.high : i.value]);
+    const ticks = niceTicks(Math.min(...vals), Math.max(...vals), 6);
+    const v0 = ticks[0];
+    const v1 = ticks[ticks.length - 1];
+    const Y = (v) => M.top + (1 - (v - v0) / (v1 - v0)) * (H - M.top - M.bottom);
+    const f = opts.format || ((v) => num(v, 0));
+    const ax = M.left + 18; // l'axe, où sont les points
+    const lx = ax + 54; // début des étiquettes
+
+    // Étiquettes : à la hauteur de leur point, puis écartées juste assez (ordre conservé)
+    const ys = items.map((i) => Y(i.value));
+    for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + LINE);
+    const over = ys[ys.length - 1] - (H - M.bottom - LINE / 2);
+    if (over > 0) {
+      ys[ys.length - 1] -= over;
+      for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - LINE);
+    }
+
+    el.innerHTML = "";
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: "chart scale", role: "img", "aria-label": opts.aria || "" }, el);
+    const grid = svgEl("g", { class: "grid" }, svg);
+    for (const t of ticks) {
+      svgEl("line", { x1: M.left, x2: W, y1: Y(t), y2: Y(t) }, grid);
+      svgEl("text", { x: M.left - 8, y: Y(t) + 3.5, "text-anchor": "end" }, grid).textContent = f(t);
+    }
+    svgEl("line", { x1: ax, x2: ax, y1: M.top, y2: H - M.bottom, class: "axis" }, svg);
+    const band = svgEl("rect", { x: ax - 9, width: 18, class: "band", visibility: "hidden" }, svg);
+    const showBand = (it) => {
+      if (!it || !Number.isFinite(it.low) || it.high - it.low < 0.5) return band.setAttribute("visibility", "hidden");
+      band.setAttribute("y", Y(it.high));
+      band.setAttribute("height", Math.max(2, Y(it.low) - Y(it.high)));
+      band.setAttribute("fill", it.color);
+      band.setAttribute("visibility", "visible");
+    };
+
+    items.forEach((it, i) => {
+      const y = Y(it.value);
+      const g = svgEl("g", { class: `step${it.key === opts.selected ? " sel" : ""}`, "data-key": it.key, tabindex: 0, role: "button", "aria-label": `${it.label} : ${f(it.value)}` }, svg);
+      svgEl("path", { d: `M${ax + 8},${y} L${ax + 24},${y} L${lx - 10},${ys[i]} L${lx - 4},${ys[i]}`, class: "lead", stroke: it.color }, g);
+      if (it.anchor) svgEl("path", { d: `M${ax},${y - 6} L${ax + 6},${y} L${ax},${y + 6} L${ax - 6},${y} Z`, fill: it.color, class: "pt" }, g);
+      else svgEl("circle", { cx: ax, cy: y, r: 5, fill: it.color, class: "pt" }, g);
+      svgEl("text", { x: lx, y: ys[i] + 4.5, class: "elo" }, g).textContent = f(it.value);
+      const name = svgEl("text", { x: lx + 44, y: ys[i] + 4.5, class: "name" }, g);
+      name.textContent = it.label;
+      if (it.sub) {
+        const s = svgEl("tspan", { class: "sub", dx: 8 }, name);
+        s.textContent = it.sub;
+      }
+      svgEl("rect", { x: ax - 12, y: Math.min(y, ys[i]) - LINE / 2, width: W - ax + 12, height: Math.abs(ys[i] - y) + LINE, class: "hit" }, g);
+      g.addEventListener("pointerenter", () => showBand(it));
+      g.addEventListener("pointerleave", () => {
+        showBand(items.find((x) => x.key === opts.selected));
+        hideTip();
+      });
+      g.addEventListener("pointermove", (e) =>
+        showTip(e, `<p class="cap">${esc(opts.caption || "")}</p><div><i style="background:${it.color}"></i><span>${esc(it.label)}</span><b>${f(it.value)}</b></div>${it.detail ? `<p class="tsub">${it.detail}</p>` : ""}`)
+      );
+      if (opts.onPick) {
+        g.addEventListener("click", () => opts.onPick(it.key));
+        g.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), opts.onPick(it.key)));
+      }
+    });
+    showBand(items.find((x) => x.key === opts.selected));
+    if (document.body.dataset.focus) setFocusAgain();
+  };
+  redrawOnResize(el, draw);
+  draw();
+}

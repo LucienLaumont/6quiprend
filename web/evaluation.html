@@ -45,6 +45,25 @@
         <div class="ev-facts" id="facts"></div>
       </header>
 
+      <!-- L'échelle Elo : tous les joueurs à des tables mélangées, le Compteur fixé à 1000 -->
+      <section class="panel" id="ladder-sec" hidden>
+        <div class="sec-head">
+          <div>
+            <h2 class="cap strong">L'échelle Elo</h2>
+            <p class="note" id="ladder-note"></p>
+          </div>
+          <span class="seg" id="ladder-mode" role="group" aria-label="Paquet">
+            <button type="button" data-v="reduced" aria-pressed="true">Paquet réduit</button>
+            <button type="button" data-v="full" aria-pressed="false">104 cartes</button>
+          </span>
+        </div>
+        <div class="lad">
+          <div id="ladder-scale"></div>
+          <div id="ladder-duels"></div>
+        </div>
+        <div class="board-foot" id="ladder-foot"></div>
+      </section>
+
       <!-- Le classement : une ligne par joueur, une colonne par configuration -->
       <section class="panel">
         <div class="sec-head">

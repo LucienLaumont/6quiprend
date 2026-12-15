@@ -102,6 +102,40 @@ let ROSTER = []; // bots proposés : { spec, lv, name, short, desc, stat, speed,
 const modelOf = (spec) => spec.split("?")[0].split("/").slice(-2, -1)[0] || spec;
 const kindOf = (spec) => (spec.startsWith("search:") ? "search" : spec.startsWith("rl:") ? "rl" : spec);
 
+// Classement Elo (python -m evaluation.ladder, tables de 4 mélangées, le Compteur fixé à 1000) : quand il couvre
+// les cinq bots principaux, il donne leurs niveaux, dans le paquet choisi ; sinon, les niveaux fixes ci-dessous.
+let LADDER = null;
+const MODE_NAME = { reduced: "paquet réduit", full: "104 cartes" };
+// Même joueur, quelle que soit la machine : type, dossier du modèle, fichier et réglages (sans le périphérique)
+function specKey(spec) {
+  const [head, query = ""] = String(spec).split("?");
+  const kind = kindOf(head);
+  if (kind !== "rl" && kind !== "search") return head;
+  const q = new URLSearchParams(query);
+  q.delete("device");
+  q.sort();
+  return `${kind}:${head.slice(kind.length + 1).replaceAll("\\", "/").split("/").slice(-2).join("/")}?${q}`;
+}
+function eloOf(spec, mode) {
+  if (!LADDER) return null;
+  const name = Object.keys(LADDER.players || {}).find((n) => specKey(LADDER.players[n]) === specKey(spec));
+  const board = LADDER.boards?.find((b) => b.mode === mode && b.n_players === 4);
+  return (name && board?.ratings.find((r) => r.name === name)) || null;
+}
+function applyElo() {
+  for (const b of ROSTER) {
+    b.elo = eloOf(b.spec, setup.mode);
+    if (b.lv0 === undefined) b.lv0 = b.lv;
+    b.lv = b.lv0;
+  }
+  const main = ROSTER.filter((b) => !b.exp);
+  if (main.length && main.every((b) => b.elo)) [...main].sort((x, y) => x.elo.rating - y.elo.rating).forEach((b, i) => (b.lv = i + 1));
+  ROSTER.sort((x, y) => (x.exp ? 1 : 0) - (y.exp ? 1 : 0) || (x.exp ? (y.elo?.rating ?? -1e9) - (x.elo?.rating ?? -1e9) : x.lv - y.lv));
+}
+const eloText = (b) => `Elo ${Math.round(b.elo.rating)}`;
+const eloNote = (b) =>
+  `Classement Elo, ${MODE_NAME[setup.mode] || setup.mode}, tables de 4 mélangées · le Compteur vaut 1000 · intervalle à 95 % : ${Math.round(b.elo.low)} – ${Math.round(b.elo.high)}`;
+
 function buildRoster(agents) {
   const rl = agents.filter((a) => a.startsWith("rl:"));
   const search = agents.filter((a) => a.startsWith("search:"));
@@ -317,7 +351,7 @@ function renderSummary() {
 
 function rosterOpt(b, current) {
   return `<button type="button" class="ro-opt" role="menuitemradio" aria-checked="${b.spec === current}" data-spec="${esc(b.spec)}">
-    ${tile(b)}<span class="ro-txt"><b>${esc(b.name)}</b><span class="ro-desc">${esc(b.desc)}</span>${b.stat ? `<span class="ro-stat" title="${STAT_NOTE}">${esc(b.stat)}</span>` : ""}</span>
+    ${tile(b)}<span class="ro-txt"><b>${esc(b.name)}</b><span class="ro-desc">${esc(b.desc)}</span>${b.elo ? `<span class="ro-stat" title="${esc(eloNote(b))}">${eloText(b)}</span>` : b.stat ? `<span class="ro-stat" title="${STAT_NOTE}">${esc(b.stat)}</span>` : ""}</span>
     <span class="ro-side">${pips(b)}<span>${esc(b.speed)}</span></span></button>`;
 }
 
@@ -388,7 +422,7 @@ function renderAdvisorSelect() {
     `<option value="">Sans conseil</option>` +
     opts.map((b) => `<option value="${esc(b.spec)}">${esc(b.lv ? `${b.name}${b.lv === 5 ? " (le plus fiable)" : ""}` : b.name)}</option>`).join("");
   const keep = setup.advisor === "" || opts.some((b) => b.spec === setup.advisor);
-  $("advisor").value = keep ? setup.advisor : byLevel(4) || byLevel(5) || byLevel(3) || "";
+  $("advisor").value = keep ? setup.advisor : byLevel(5) || byLevel(4) || byLevel(3) || "";
   setup.advisor = $("advisor").value;
 }
 
@@ -1207,6 +1241,8 @@ async function init() {
     b.addEventListener("click", () => {
       setup.mode = b.dataset.value;
       saveSetup();
+      applyElo();
+      renderAdvisorSelect();
       renderSetup();
     })
   );
@@ -1249,13 +1285,19 @@ async function init() {
     toast(`Serveur injoignable : ${e.message}`);
   }
   ROSTER = buildRoster(agents);
+  try {
+    LADDER = await api("/api/ladder");
+  } catch {
+    LADDER = null;
+  }
+  applyElo();
   $("presets").innerHTML = PRESETS.map(
     (p, i) => `<button type="button" data-preset="${i}" title="${p.levels.map((l) => ROSTER.find((b) => b.lv === l)?.name).filter(Boolean).join(", ")}">${esc(p.label)}<span class="pl">${p.levels.map((l) => `<i style="background:var(--heat-${l - 1})"></i>`).join("")}</span></button>`
   ).join("");
   $("presets").querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => applyPreset(PRESETS[+b.dataset.preset].levels)));
   if (!setup.seats.length) setup.seats = [byLevel(3), byLevel(4), byLevel(5)].filter(Boolean);
   setup.players = clamp(setup.players || 4, 2, 10);
-  if (setup.advisor === null) setup.advisor = byLevel(4) || byLevel(5) || byLevel(3) || "";
+  if (setup.advisor === null) setup.advisor = byLevel(5) || byLevel(4) || byLevel(3) || "";
   renderAdvisorSelect();
   renderSetup();
 
