@@ -341,3 +341,101 @@ Holm sur H10 et H11 : p corrigées 0,00011 et 2·10⁻⁵. **H10 et H11 confirm�
 - Les têtes ramassées pendant l'entraînement ont augmenté (9,9 → 10,9) alors que le niveau contre
   `counting` montait : les versions figées du pool progressent, c'était un signe de pool plus fort.
 - Pas encore mesuré : les donnes de test, le conseiller construit sur `long-v1`, le classement Elo.
+
+## Piste 1, suite — `long-v2` (hypothèses écrites avant le lancement)
+
+`long-v1` montait encore en fin d'entraînement (réduit) et son KL final (0,0009) disait une politique
+figée par la décroissance du taux d'apprentissage, pas un plateau. On repart de `long-v1/best.pt`
+(itération 140, meilleure moyenne des deux modes) avec un taux d'apprentissage remis à 3e-4 et deux
+fois plus d'itérations.
+
+```bash
+python -m rl.train --run long-v2 --init checkpoints/long-v1/best.pt --iterations 300 \
+    --lam 0.8 --lr 3e-4 --ent-coef 0.005
+```
+
+Même recette que `long-v1` (moteur par lots, 2 048 parties par itération, ≈ 59 M décisions), sans
+préchauffage de la valeur (même objectif que le modèle de départ). Arrêt : règle du protocole.
+
+- **H12** : `long-v2/best-reduced.pt` gagne plus souvent que `long-v1/best-reduced.pt` en mode réduit.
+- **H13** : `long-v2/best-full.pt` gagne plus souvent que `long-v1/best-full.pt` en mode complet.
+
+Mesure : comparaisons appariées, 200 donnes, 3 × `counting`, seconde validation (graine 6 000 000).
+Seuil : p < 0,05 après Holm sur H12 et H13. Remarque : la graine 6 000 000 a déjà servi à accepter
+`long-v1` ; la réutiliser pour la génération suivante reste conforme au protocole, mais à chaque
+réemploi elle s'use un peu : le test final (graine 1 000 000) reste la preuve.
+
+Lecture prévue : si les deux échouent, `long-v1` est le plateau de cette recette ; on passe au
+conseiller sur `long-v1` puis à la piste 3. Sinon, le nouveau modèle remplace `long-v1`.
+
+### Résultat H12 et H13 — `long-v2` contre `long-v1` (`reports/validation2-long-v2-*.json`)
+
+Entraînement arrêté à l'itération 110 à la demande (cinq évaluations sans record ; la règle du
+protocole en demandait huit). Validation 1 (graine 5 000 000) : records à l'itération 60 en réduit
+(60,6 %, départ 55 %) et 50 en complet (46,3 %, départ 44 %). Retenus : `best-reduced` (it. 60),
+`best-full` (it. 50).
+
+Seconde validation (graine 6 000 000), 200 donnes, 3 × `counting`, comparaisons appariées :
+
+| Mode | `long-v2` | `long-v1` | Victoires (apparié) | Écart de score |
+|---|---|---|---|---|
+| réduit | 59,1 % ± 3,3 | 58,9 % ± 3,5 | +0,2 ± 4,2 (p = 0,91) | −0,3 ± 1,4 (p = 0,71) |
+| complet | 45,9 % ± 3,6 | 46,3 % ± 3,5 | −0,4 ± 3,9 (p = 0,83) | −0,8 ± 1,5 (p = 0,30) |
+
+**H12 et H13 rejetées** : aucune différence. `long-v1` reste le champion.
+
+- Le +6 points de la validation 1 en réduit était du bruit de sélection (maximum de 6 évaluations
+  à ±3 points), plus une part de chance de ces donnes-là. Leçon déjà vue avec `victoire-v3`, à garder :
+  un record en validation 1, même net, ne vaut rien avant la validation 2.
+- Avec cette recette, `long-v1` (≈ 30 M décisions) est un plateau : 20 M décisions de plus, taux
+  d'apprentissage relancé, n'ont rien changé. Le gain doit maintenant venir d'ailleurs.
+
+## Conseiller sur `long-v1` (hypothèses écrites avant les mesures)
+
+Le conseiller n'apprend rien : il utilise le réseau. Un réseau plus fort doit donner un conseiller
+plus fort, mais l'écart conseiller − réseau peut aussi se réduire. Réglages du Stratège (32/5/3,
+`margin=0`), `long-v1/best-reduced.pt` en réduit et `long-v1/best-full.pt` en complet.
+
+- **H14** : en réduit, le conseiller `long-v1` gagne plus souvent que le réseau `long-v1` seul.
+- **H15** : idem en complet.
+- **H16** : en réduit, le conseiller `long-v1` gagne plus souvent que le conseiller `cards-v2`
+  (le Stratège actuel du site).
+- **H17** : idem en complet.
+
+Validation (graine 5 000 000 : aucun réglage du conseiller n'y est choisi), 200 donnes, 3 × `counting`,
+comparaisons appariées, arène par lots sur GPU. Seuil : p < 0,05 après Holm sur H14 à H17.
+Prédiction : H16 et H17 confirmées ; H14 confirmée avec un écart plus petit que +8 points ; H15
+incertaine (en complet, le conseiller n'apportait rien à `cards-v2`).
+
+### Résultat H14 à H17 — conseiller `long-v1` (`reports/validation-conseiller-long-v1*.json`)
+
+Validation (graine 5 000 000), 200 donnes, 3 × `counting`, réglages du Stratège (32/5/3), arène par
+lots sur GPU (16 min pour les quatre comparaisons).
+
+| Mode | Conseiller `long-v1` | Réseau `long-v1` | Conseiller `cards-v2` |
+|---|---|---|---|
+| réduit | 58,2 % ± 3,4 | 55,8 % ± 3,2 | 57,4 % ± 3,4 |
+| complet | 38,6 % ± 3,4 | 44,0 % ± 3,5 | 33,5 % ± 3,3 |
+
+| Hypothèse | Victoires (apparié) | Écart de score (apparié) |
+|---|---|---|
+| H14 réduit, conseiller vs réseau | +2,4 ± 4,8 (p = 0,32) | −1,9 ± 1,6 (p = 0,016) |
+| H15 complet, conseiller vs réseau | **−5,5 ± 4,8 (p = 0,025)** | +2,5 ± 2,0 (p = 0,017) |
+| H16 réduit, conseiller `long-v1` vs `cards-v2` | +0,8 ± 4,8 (p = 0,75) | −0,2 ± 1,6 (p = 0,83) |
+| H17 complet, conseiller `long-v1` vs `cards-v2` | +5,0 ± 4,8 (p = 0,038) | −1,7 ± 1,9 (p = 0,081) |
+
+Holm sur H14 à H17 : **aucune confirmée** (H17 : 0,038 × 3 rangs restants > 0,05 ; H15 va dans le
+sens contraire de l'hypothèse).
+
+- **Réduit** : le réseau `long-v1` a rejoint le niveau des conseillers en victoires ; le conseiller n'y
+  ajoute plus de victoires démontrées (+8,3 points avec `cards-v2`, +2,4 ici), seulement un écart de
+  score un peu meilleur (mesure secondaire, non retenue comme preuve). Le taux de victoire contre
+  `counting` semble saturer vers 56–58 % sur ces donnes.
+- **Complet** : le conseiller fait **moins bien** que le réseau seul (−5,5 points, observation hors
+  hypothèse, cohérente avec H7 : il simule des mains qui contiennent des cartes absentes du jeu).
+  Le meilleur joueur disponible en complet est le réseau `long-v1` seul.
+- Conséquence pour l'assistant (règle de l'étape 5) : en complet, conseiller avec le réseau seul ;
+  en réduit, réseau `long-v1` ou conseiller `long-v1`, à égalité en victoires.
+- Conséquence pour la piste 3 (le conseiller comme professeur) : en réduit, le professeur n'a presque
+  plus d'avance sur l'élève ; en complet, il est moins bon. Telle quelle, elle a peu à apporter. Il
+  faudrait d'abord un conseiller plus fort (horizon plus long, déduction des mains).

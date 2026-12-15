@@ -1,0 +1,85 @@
+{
+  "name": "validation2-long-v2-reduced",
+  "candidate": "rl:checkpoints/long-v2/best-reduced.pt",
+  "baseline": "rl:checkpoints/long-v1/best-reduced.pt",
+  "created": "2026-12-15 23:39:20",
+  "seconds": 37.0,
+  "deals": 200,
+  "seed": 6000000,
+  "target": 66,
+  "results": [
+    {
+      "candidate": "rl:checkpoints/long-v2/best-reduced.pt",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "reduced",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.59125,
+        "ci95": 0.03289359100411095
+      },
+      "rank": {
+        "mean": 1.581875,
+        "ci95": 0.05457949802718506
+      },
+      "score_gap": {
+        "mean": -20.609166666666667,
+        "ci95": 1.0637244213378436
+      },
+      "heads_per_round": {
+        "mean": 8.322666666666667,
+        "ci95": 0.2171492778841197
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 3.233431706753524e-92,
+      "baseline": {
+        "candidate": "rl:checkpoints/long-v1/best-reduced.pt",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "reduced",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.58875,
+          "ci95": 0.035020141189674316
+        },
+        "rank": {
+          "mean": 1.58375,
+          "ci95": 0.05702576018012038
+        },
+        "score_gap": {
+          "mean": -20.348333333333333,
+          "ci95": 1.1790902219090156
+        },
+        "heads_per_round": {
+          "mean": 8.469479166666666,
+          "ci95": 0.23535726132955676
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 1.857590679892326e-80
+      },
+      "comparison": {
+        "a": "rl:checkpoints/long-v2/best-reduced.pt",
+        "b": "rl:checkpoints/long-v1/best-reduced.pt",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.0025,
+          "ci95": 0.04207690613805575
+        },
+        "score_gap_diff": {
+          "mean": -0.2608333333333336,
+          "ci95": 1.3546686725340105
+        },
+        "heads_diff": {
+          "mean": -0.1468125,
+          "ci95": 0.2689920487056422
+        },
+        "p_value_win": 0.9072931932013296,
+        "p_value_score": 0.7058865820425343
+      }
+    }
+  ]
+}
