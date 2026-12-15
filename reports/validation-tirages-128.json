@@ -1,0 +1,85 @@
+{
+  "name": "validation-tirages-128",
+  "candidate": "search:checkpoints/cards-v2/best.pt?samples=128&top_k=5&horizon=3&device=cuda",
+  "baseline": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&device=cuda",
+  "created": "2026-12-15 19:46:43",
+  "seconds": 833.5,
+  "deals": 200,
+  "seed": 5000000,
+  "target": 66,
+  "results": [
+    {
+      "candidate": "search:checkpoints/cards-v2/best.pt?samples=128&top_k=5&horizon=3&device=cuda",
+      "opponent": "counting",
+      "n_players": 4,
+      "mode": "full",
+      "target": 66,
+      "deals": 200,
+      "games": 800,
+      "win_rate": {
+        "mean": 0.37,
+        "ci95": 0.03168526201794343
+      },
+      "rank": {
+        "mean": 2.074375,
+        "ci95": 0.0697108628109294
+      },
+      "score_gap": {
+        "mean": -9.808333333333334,
+        "ci95": 1.4659077787695456
+      },
+      "heads_per_round": {
+        "mean": 10.659583333333334,
+        "ci95": 0.29397554116107893
+      },
+      "chance_win_rate": 0.25,
+      "p_value": 5.724429381381174e-14,
+      "baseline": {
+        "candidate": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&device=cuda",
+        "opponent": "counting",
+        "n_players": 4,
+        "mode": "full",
+        "target": 66,
+        "deals": 200,
+        "games": 800,
+        "win_rate": {
+          "mean": 0.326875,
+          "ci95": 0.03215010096149265
+        },
+        "rank": {
+          "mean": 2.21375,
+          "ci95": 0.07322431967906777
+        },
+        "score_gap": {
+          "mean": -6.641666666666667,
+          "ci95": 1.4991689683810028
+        },
+        "heads_per_round": {
+          "mean": 11.205458333333333,
+          "ci95": 0.3081140934080398
+        },
+        "chance_win_rate": 0.25,
+        "p_value": 1.3888345433442384e-06
+      },
+      "comparison": {
+        "a": "search:checkpoints/cards-v2/best.pt?samples=128&top_k=5&horizon=3&device=cuda",
+        "b": "search:checkpoints/cards-v2/best.pt?samples=32&top_k=5&horizon=3&device=cuda",
+        "deals": 200,
+        "win_diff": {
+          "mean": 0.043125,
+          "ci95": 0.04227848861861516
+        },
+        "score_gap_diff": {
+          "mean": -3.1666666666666665,
+          "ci95": 1.8330340498826074
+        },
+        "heads_diff": {
+          "mean": -0.5458749999999999,
+          "ci95": 0.36652121812347405
+        },
+        "p_value_win": 0.04558199757773925,
+        "p_value_score": 0.0007091749813774595
+      }
+    }
+  ]
+}

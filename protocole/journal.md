@@ -194,3 +194,55 @@ Lecture : en réduit, le conseiller domine les réseaux seuls (≈ +95 Elo) ; en
 apporte **rien**. C'est cohérent avec H7 : en complet, il simule des adversaires qui tiennent des cartes
 qui ne sont pas en jeu, et sa réflexion perd sa valeur. La déduction des mains en mode complet est
 donc la condition pour que le conseiller (et l'expert iteration qui s'appuie sur lui) serve dans ce mode.
+
+## Étape C (mode complet) — hypothèses (écrites avant les mesures)
+
+Constat : en mode complet, le conseiller n'apporte rien au réseau seul (Elo 1112 contre 1117), alors
+qu'il domine en réduit. Deux explications possibles, testées séparément :
+
+Remarque : tirer les mains adverses uniformément parmi les cartes inconnues est la bonne loi *a priori*
+(chaque carte inconnue a bien 30/90 chances d'être en jeu). Le +26 points de H7 est le prix de
+l'information parfaite ; seule la part révélée par les cartes jouées par les adversaires est récupérable.
+
+- H8 (bruit) : en mode complet, les mains possibles sont bien plus variées qu'en réduit ; 32 tirages
+  départagent mal les candidates. Le conseiller 128/5/3 gagne plus souvent que le 32/5/3 (p < 0,05).
+- H9 (déduction) : pondérer chaque tirage par la vraisemblance des cartes que les adversaires ont déjà
+  jouées dans la manche (selon la politique du réseau) fait gagner plus souvent que le tirage uniforme,
+  en mode complet (p < 0,05), sans perte en mode réduit.
+
+Validation (graine 5 000 000), 200 donnes, 3 × `counting`, comparaisons appariées, arène par lots sur GPU.
+
+### Diagnostic avant H9 — que révèlent les cartes jouées ? (donnes 9 000 000+, hors validation et test)
+
+40 donnes en mode complet, manche 1, aux tours 2, 4, 6 et 8 ; 2 048 répartitions candidates pondérées
+par la vraisemblance selon le réseau `cards-v2`. On compare la probabilité « en jeu » attribuée aux cartes
+inconnues réellement en jeu et à celles qui ne le sont pas (sans information : la même, ≈ 0,19).
+
+| Adversaires | Température | P(en jeu) si en jeu | si absente | Gain de log-score par carte |
+|---|---|---|---|---|
+| `counting` | 1 | 0,209 | 0,191 | −0,21 (trop sûr de lui) |
+| `counting` | 8 | 0,204 | 0,192 | +0,004 |
+| réseau `cards-v2` | 1 | 0,257 | 0,182 | −0,009 |
+| réseau `cards-v2` | 4 | 0,230 | 0,187 | **+0,027** (le meilleur) |
+
+Lecture : les cartes jouées ne renseignent que si l'on sait **comment joue l'adversaire**. Contre des
+adversaires qui jouent comme le réseau, on récupère un peu d'information ; contre `counting`, dont le
+style diffère, presque rien. Le +26 points de H7 est donc, pour l'essentiel, hors d'atteinte par cette voie.
+
+Décision : H9 telle quelle (vraisemblance selon le réseau, contre `counting`) est suspendue, le
+diagnostic prédit un effet nul. Code conservé (`belief=T`, `proposals=k`).
+
+### Résultat H8 — 128 tirages contre 32, mode complet (`reports/validation-tirages-128.json`)
+
+| | 128/5/3 | 32/5/3 | Différence appariée |
+|---|---|---|---|
+| Victoires | 37,0 % ± 3,2 | 32,7 % ± 3,2 | +4,3 ± 4,2 (p = 0,046 ; 0,09 après Holm sur les tests du jour) |
+| Écart de score | −9,8 | −6,6 | **−3,2 ± 1,8 (p = 0,0007)** |
+| Têtes par manche | 10,66 | 11,21 | −0,55 ± 0,37 |
+
+H8 **prometteuse mais pas encore établie** : le gain de victoires passe tout juste le seuil seul et pas
+après correction de Holm ; l'écart de score, lui, est très net. En mode complet, 32 tirages sont trop
+peu : le conseiller choisit en partie au bruit près.
+
+H8 bis (écrite avant) : sur la seconde validation (graine 6 000 000, 200 donnes), le 128/5/3 gagne plus
+souvent que le 32/5/3 en mode complet (p < 0,05).

@@ -22,12 +22,18 @@ répartitions × candidates avancent ensemble. impl="ref" garde l'ancienne versi
 
 oracle=True (mesure uniquement, jamais en vraie partie) : au lieu de tirer les mains adverses,
 le conseiller utilise les vraies, fournies par l'arène dans `true_hands` avant chaque décision.
+
+belief=T > 0 (déduction des mains) : on tire `proposals` fois plus de répartitions que nécessaire,
+chacune pondérée par la vraisemblance des cartes que les adversaires ont déjà jouées dans la manche
+(probabilité que le réseau, à leur place et avec cette main, joue exactement ces cartes), adoucie
+par la température T ; puis on retire `samples` répartitions selon ces poids. Seule l'information
+publique (historique de la manche) est utilisée.
 """
 
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +73,8 @@ class SearchAgent:
         oracle: bool = False,
         max_views: int = 1024,
         chunk: int = 32768,
+        belief: float = 0.0,
+        proposals: int = 8,
     ) -> None:
         if impl not in ("sim", "ref"):
             raise ValueError(f"impl inconnue : {impl}")
@@ -86,6 +94,9 @@ class SearchAgent:
         self.impl = impl
         self.oracle = bool(oracle)
         self.max_views = max_views  # décisions simulées ensemble au plus
+        self.belief = belief  # température de la déduction des mains (0 : tirage uniforme)
+        self.proposals = proposals
+        self.last_belief: list[dict] = []  # diagnostic de la dernière déduction (une entrée par vue)
         self.chunk = chunk  # vues encodées ensemble au plus (mémoire)
         self.true_hands: list[list[int]] | None = None  # oracle : vraies mains, fournies par l'arène
 
@@ -206,23 +217,76 @@ class SearchAgent:
 
     # --- Simulation par lots --------------------------------------------------------------
 
-    def _sample_hands(self, view: PlayerView, gen: torch.Generator, true_hands=None) -> torch.Tensor:
-        """(samples, n_players, h) : mains plausibles, la vraie main du joueur à sa place."""
+    def _sample_hands(self, view: PlayerView, gen: torch.Generator, true_hands=None, count: int | None = None) -> torch.Tensor:
+        """(count, n_players, h) : mains plausibles (tirage uniforme), la vraie main du joueur à sa place."""
         n, h, me = view.n_players, len(view.hand), view.player
+        count = count or self.samples
         if self.oracle:
             true_hands = true_hands if true_hands is not None else self.true_hands
             if true_hands is None or sorted(true_hands[me]) != sorted(view.hand):
                 raise ValueError("Conseiller oracle : vraies mains absentes ou périmées")
             hands = torch.tensor([sorted(x) for x in true_hands])
-            return hands.expand(self.samples, n, h)
+            return hands.expand(count, n, h)
         pool = torch.tensor(sorted(view.unseen), dtype=torch.long)
         need = h * (n - 1)
         if len(pool) < need:
             raise ValueError(f"État incohérent : {len(pool)} cartes inconnues pour {n - 1} mains de {h} cartes")
-        perm = torch.rand(self.samples, len(pool), generator=gen).argsort(dim=1)[:, :need]
-        opp = pool[perm].view(self.samples, n - 1, h)
-        mine = torch.tensor(sorted(view.hand)).expand(self.samples, 1, h)
+        perm = torch.rand(count, len(pool), generator=gen).argsort(dim=1)[:, :need]
+        opp = pool[perm].view(count, n - 1, h)
+        mine = torch.tensor(sorted(view.hand)).expand(count, 1, h)
         return torch.cat([opp[:, :me], mine, opp[:, me:]], dim=1)
+
+    @torch.no_grad()
+    def _belief_hands(self, views: list[PlayerView], gen: torch.Generator) -> list[torch.Tensor]:
+        """Déduction des mains : tirages pondérés par la vraisemblance des cartes déjà jouées."""
+        dev = torch.device(self.device)
+        M, S = self.samples * self.proposals, self.samples
+        props = [self._sample_hands(v, gen, count=M) for v in views]
+        logw = [torch.zeros(M, device=dev) for _ in views]
+        jobs = []  # (vue, état au début d'un tour passé, cartes jouées à ce tour)
+        for i, v in enumerate(views):
+            if not v.history:
+                continue
+            played = torch.tensor([cards for _, cards in v.history])  # (tours, joueurs)
+            for t in range(len(v.history)):
+                later = played[t:]  # cartes jouées à partir du tour t : encore en main au tour t
+                hands_t = torch.cat([props[i], later.T[None].expand(M, -1, -1)], dim=2)
+                view_t = replace(
+                    v,
+                    hand=tuple(sorted(v.hand + tuple(later[:, v.player].tolist()))),
+                    rows=v.history[t][0],
+                    seen=v.seen - frozenset(later.flatten().tolist()),
+                    turn=t,
+                    phase=Phase.CHOOSE_CARDS,
+                    pending_card=None,
+                    history=v.history[:t],
+                )
+                jobs.append((i, view_t, hands_t, played[t]))
+        budget = max(1, self.chunk // max(M, 1))  # nombre d'états passés encodés ensemble
+        for lo in range(0, len(jobs), budget):
+            part = jobs[lo : lo + budget]
+            sim = Sim.cat([Sim.from_view(vt, ht, dev) for _, vt, ht, _ in part])
+            n = sim.P
+            opp = [[p for p in range(n) if p != vt.player] for _, vt, _, _ in part]
+            games = torch.cat([torch.arange(M, device=dev).repeat_interleave(len(o)) + k * M for k, o in enumerate(opp)])
+            players = torch.cat([torch.tensor(o, device=dev).repeat(M) for o in opp])
+            acts = torch.cat([cards.to(dev)[torch.tensor(o, device=dev)].repeat(M) - 1 for (_, _, _, cards), o in zip(part, opp)])
+            obs, mask = sim.encode(games, players)
+            logits, _ = self.model(obs, mask)
+            lp = torch.log_softmax(logits, dim=-1).gather(1, acts[:, None]).squeeze(1)
+            off = 0
+            for (i, _, _, _), o in zip(part, opp):
+                size = M * len(o)
+                logw[i] += lp[off : off + size].view(M, len(o)).sum(1)
+                off += size
+        out = []
+        self.last_belief = []
+        for i, v in enumerate(views):
+            w = torch.softmax(logw[i] / self.belief, dim=0)
+            pick = torch.multinomial(w.cpu(), S, replacement=True, generator=gen)
+            out.append(props[i][pick])
+            self.last_belief.append({"ess": float(1.0 / (w**2).sum()), "logw": logw[i].cpu(), "proposals": props[i]})
+        return out
 
     @torch.no_grad()
     def _sample_sim(self, sim: Sim, games, players, u, pending=None) -> torch.Tensor:
@@ -257,10 +321,11 @@ class SearchAgent:
         V, n, K, S = len(views), views[0].n_players, max(len(c) for c in cands), self.samples
         dev = torch.device(self.device)
         gen = torch.Generator().manual_seed(self.rng.getrandbits(63))
-        sims = [
-            Sim.from_view(v, self._sample_hands(v, gen, true_hands[i] if true_hands else None), dev)
-            for i, v in enumerate(views)
-        ]
+        if self.belief > 0 and not self.oracle:
+            hands = self._belief_hands(views, gen)
+        else:
+            hands = [self._sample_hands(v, gen, true_hands[i] if true_hands else None) for i, v in enumerate(views)]
+        sims = [Sim.from_view(v, h, dev) for v, h in zip(views, hands)]
         sim = Sim.cat(sims).repeat_interleave(K)
         B = V * S * K
         ar = torch.arange(B, device=dev)

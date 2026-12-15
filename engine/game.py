@@ -94,6 +94,8 @@ class PlayerView:
     phase: Phase
     pending_card: int | None  # carte trop basse de ce joueur s'il doit choisir une rangée
     target_score: int = 66  # la partie se termine quand un joueur atteint ce score
+    # Tours déjà joués dans la manche (information publique) : (rangées avant le tour, carte de chaque joueur).
+    history: tuple[tuple[tuple[tuple[int, ...], ...], tuple[int, ...]], ...] = ()
 
     @property
     def unseen(self) -> frozenset[int]:
@@ -138,6 +140,7 @@ class Game:
         turn: int,
         round_index: int = 0,
         seed: int | None = None,
+        history: tuple = (),
     ) -> "Game":
         """Construit une partie en phase « choix des cartes » à partir d'un état donné.
 
@@ -160,6 +163,7 @@ class Game:
         game.phase = Phase.CHOOSE_CARDS
         game._queue = []
         game._pending = None
+        game.round_history = list(history)
         return game
 
     # --- Manches ----------------------------------------------------------------
@@ -173,6 +177,7 @@ class Game:
         self.rows = [[c] for c in cards[start : start + N_ROWS]]
         self.seen = {r[0] for r in self.rows}
         self.round_penalties = [0] * n
+        self.round_history = []
         self.turn = 0
         self.round_index += 1
         self._queue = []
@@ -220,6 +225,9 @@ class Game:
         for p, c in choices.items():
             if c not in self.hands[p]:
                 raise ValueError(f"Le joueur {p} n'a pas la carte {c}")
+        self.round_history.append(
+            (tuple(tuple(r) for r in self.rows), tuple(choices[p] for p in range(self.n_players)))
+        )
         for p, c in choices.items():
             self.hands[p].remove(c)
             self.seen.add(c)
@@ -303,6 +311,7 @@ class Game:
             phase=self.phase,
             pending_card=pending,
             target_score=self.config.target_score,
+            history=tuple(self.round_history),
         )
 
     def total_penalties(self) -> list[int]:
@@ -337,6 +346,7 @@ class Game:
         g.rows = [list(r) for r in self.rows]
         g.seen = set(self.seen)
         g.round_penalties = list(self.round_penalties)
+        g.round_history = list(self.round_history)
         g.turn = self.turn
         g.phase = self.phase
         g._queue = list(self._queue)
