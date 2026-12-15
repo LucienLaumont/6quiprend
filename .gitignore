@@ -9,6 +9,8 @@ venv/
 
 # Entraînement
 runs/
+!pages/data/runs/
 checkpoints/
 *.pt
 *.zip
+_site/

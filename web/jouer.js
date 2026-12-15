@@ -116,7 +116,7 @@ function buildRoster(agents) {
   if (mainRl)
     list.push({ spec: mainRl, lv: 4, name: "Le Réseau", short: "Réseau", desc: "Entraîné en jouant contre lui-même.", speed: "rapide", stat: ref(mainRl) ? "53 % contre 3 Compteurs" : null });
   if (mainSearch)
-    list.push({ spec: mainSearch, lv: 5, name: "Le Stratège", short: "Stratège", desc: "Le Réseau, qui simule 32 suites avant chaque coup.", speed: "≈ 0,5 s / coup", stat: ref(mainSearch) ? "61 % contre 3 Compteurs" : null });
+    list.push({ spec: mainSearch, lv: 5, name: "Le Stratège", short: "Stratège", desc: "Le Réseau, qui simule 32 suites avant chaque coup.", speed: "≈ 0,5 s / coup", stat: ref(mainSearch) ? "57 % contre 3 Compteurs" : null });
   for (const spec of [...rl, ...search]) {
     if (spec === mainRl || spec === mainSearch) continue;
     const m = modelOf(spec);

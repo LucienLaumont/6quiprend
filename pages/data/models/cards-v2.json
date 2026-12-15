@@ -1,0 +1,168 @@
+{
+ "name": "cards-v2",
+ "hidden": 128,
+ "meta": {
+  "episode": "round",
+  "reward": "absolute",
+  "win_bonus": 0.0,
+  "reward_scale": 0.1
+ },
+ "tensors": {
+  "global_net.0.weight": {
+   "shape": [
+    128,
+    33
+   ],
+   "offset": 0
+  },
+  "global_net.0.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 4224
+  },
+  "global_net.2.weight": {
+   "shape": [
+    128,
+    128
+   ],
+   "offset": 4352
+  },
+  "global_net.2.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 20736
+  },
+  "card_embed.0.weight": {
+   "shape": [
+    128,
+    147
+   ],
+   "offset": 20864
+  },
+  "card_embed.0.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 39680
+  },
+  "card_embed.2.weight": {
+   "shape": [
+    128,
+    128
+   ],
+   "offset": 39808
+  },
+  "card_embed.2.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 56192
+  },
+  "card_head.0.weight": {
+   "shape": [
+    128,
+    384
+   ],
+   "offset": 56320
+  },
+  "card_head.0.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 105472
+  },
+  "card_head.2.weight": {
+   "shape": [
+    1,
+    128
+   ],
+   "offset": 105600
+  },
+  "card_head.2.bias": {
+   "shape": [
+    1
+   ],
+   "offset": 105728
+  },
+  "row_embed.0.weight": {
+   "shape": [
+    128,
+    137
+   ],
+   "offset": 105729
+  },
+  "row_embed.0.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 123265
+  },
+  "row_embed.2.weight": {
+   "shape": [
+    128,
+    128
+   ],
+   "offset": 123393
+  },
+  "row_embed.2.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 139777
+  },
+  "row_head.0.weight": {
+   "shape": [
+    128,
+    384
+   ],
+   "offset": 139905
+  },
+  "row_head.0.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 189057
+  },
+  "row_head.2.weight": {
+   "shape": [
+    1,
+    128
+   ],
+   "offset": 189185
+  },
+  "row_head.2.bias": {
+   "shape": [
+    1
+   ],
+   "offset": 189313
+  },
+  "value_head.0.weight": {
+   "shape": [
+    128,
+    256
+   ],
+   "offset": 189314
+  },
+  "value_head.0.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 222082
+  },
+  "value_head.2.weight": {
+   "shape": [
+    1,
+    128
+   ],
+   "offset": 222210
+  },
+  "value_head.2.bias": {
+   "shape": [
+    1
+   ],
+   "offset": 222338
+  }
+ }
+}

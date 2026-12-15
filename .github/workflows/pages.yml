@@ -1,0 +1,41 @@
+# Site statique sur GitHub Pages : python -m pages.build assemble _site/ (bibliothèque standard seule),
+# puis le site est publié. Les réseaux et le suivi des entraînements viennent de pages/data/
+# (python -m pages.export, à relancer en local quand un nouveau modèle doit être en ligne).
+name: Site
+
+on:
+  push:
+    branches: [main, refonte-interface]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pages.build --base "/${{ github.event.repository.name }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

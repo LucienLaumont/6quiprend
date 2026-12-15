@@ -246,3 +246,14 @@ peu : le conseiller choisit en partie au bruit près.
 
 H8 bis (écrite avant) : sur la seconde validation (graine 6 000 000, 200 donnes), le 128/5/3 gagne plus
 souvent que le 32/5/3 en mode complet (p < 0,05).
+
+### Résultat H8 bis — reconfirmation (`reports/validation2-tirages-128.json`, graine 6 000 000)
+
+| | 128/5/3 | 32/5/3 | Différence appariée |
+|---|---|---|---|
+| Victoires | 36,9 % ± 3,4 | 35,6 % ± 3,2 | +1,3 ± 4,3 (p = 0,55) |
+| Écart de score | −9,2 | −8,3 | −0,9 ± 1,7 (p = 0,28) |
+
+H8 bis **rejetée** : le gain de la première validation ne se reproduit pas. Sur les deux jeux réunis,
+l'effet est au mieux de l'ordre de +2 à +3 points, non démontré. Décision : le Stratège reste à 32
+tirages. Plus de tirages ne règle pas le problème du conseiller en mode complet.

@@ -15,8 +15,26 @@ rl/          encodage, réseau, collecte self-play, PPO, entraînement, conseill
 evaluation/  évaluation sur parties complètes (format duplicate), comparaisons appariées
 server/      API FastAPI (parties, conseils, assistant, entraînements, rapports)
 web/         pages : accueil (/), jeu (/jouer), assistant (/assistant), entraînement (/training), évaluation (/evaluation)
+web/local/   portage JavaScript (moteur, joueurs, réseau, conseiller, sessions) pour le site statique
+pages/       site statique : export des réseaux (export.py) et assemblage (build.py)
 tests/       tests (pytest)
 ```
+
+## Site en ligne (GitHub Pages)
+
+Le site tourne entièrement dans le navigateur, sans serveur : `web/local/` reprend en JavaScript le
+moteur, les joueurs, le réseau et le Stratège (calculs répartis sur plusieurs threads), et
+`web/local/api.js` répond lui-même aux appels `/api/...` des pages. Les parties en cours sont gardées
+dans le navigateur ; le suivi des entraînements, les rapports et le classement sont figés à l'assemblage.
+
+```bash
+python -m pages.export                 # réseaux et entraînements -> pages/data/ (PyTorch requis ; à relancer pour un nouveau modèle)
+python -m pages.build --base /         # assemble _site/ pour un essai local
+python -m http.server 8765 -d _site    # puis http://127.0.0.1:8765
+node tests/js/site_smoke.mjs http://127.0.0.1:8765   # essai dans Edge/Chrome sans fenêtre
+```
+
+Chaque push sur `main` (ou `refonte-interface`) reconstruit et publie le site (`.github/workflows/pages.yml`).
 
 ## Modes de jeu
 

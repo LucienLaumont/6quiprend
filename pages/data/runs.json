@@ -1,0 +1,89 @@
+{
+ "runs": [
+  {
+   "name": "victoire-v3",
+   "status": "stopped",
+   "updated": 1797269801.9991827,
+   "started": "2026-12-14 17:34:14",
+   "device": "cuda",
+   "args": {
+    "run": "victoire-v3",
+    "iterations": 200,
+    "episode": "game",
+    "reward": "relative",
+    "win_bonus": 1.0,
+    "target": 66,
+    "games": 256,
+    "players": [
+     4
+    ],
+    "modes": [
+     "reduced",
+     "full"
+    ],
+    "self_play_prob": 0.5,
+    "hidden": 128,
+    "lr": 0.0002,
+    "ent_coef": 0.005,
+    "epochs": 4,
+    "lam": 0.8,
+    "gamma": 1.0,
+    "minibatch": 512,
+    "snapshot_every": 20,
+    "max_snapshots": 5,
+    "eval_every": 10,
+    "eval_rounds": 400,
+    "eval_deals": 80,
+    "eval_workers": null,
+    "init": "checkpoints/cards-v2/best.pt",
+    "value_warmup": 10,
+    "seed": 0,
+    "device": "cuda"
+   },
+   "best_gap": null,
+   "best": 0.49140000000000006,
+   "objective": "win",
+   "ended": null,
+   "note": "Arr\u00eat\u00e9 \u00e0 l'it\u00e9ration 140 : aucun nouveau meilleur depuis l'it\u00e9ration 40 (10 \u00e9valuations ; r\u00e9duit 47-53 %, complet 36-45 %). Candidat : best.pt (it\u00e9ration 40 : 55 % / 43 %).",
+   "has_model": true
+  },
+  {
+   "name": "cards-v2",
+   "status": "done",
+   "updated": 1797263773.6901002,
+   "started": "2026-12-14 16:28:37",
+   "device": "cuda",
+   "args": {
+    "run": "cards-v2",
+    "iterations": 400,
+    "games": 256,
+    "players": [
+     4
+    ],
+    "modes": [
+     "reduced",
+     "full"
+    ],
+    "self_play_prob": 0.5,
+    "hidden": 128,
+    "lr": 0.001,
+    "ent_coef": 0.01,
+    "epochs": 4,
+    "minibatch": 512,
+    "snapshot_every": 20,
+    "max_snapshots": 5,
+    "eval_every": 10,
+    "eval_rounds": 300,
+    "init": null,
+    "seed": 0,
+    "device": "cuda"
+   },
+   "best_gap": -3.3177777777777777,
+   "best": null,
+   "objective": null,
+   "ended": "2026-12-14 16:56:13",
+   "note": null,
+   "has_model": true
+  }
+ ]
+}
